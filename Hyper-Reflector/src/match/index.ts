@@ -21,6 +21,22 @@ type MockMatchArgs = {
     playerSlot: 0 | 1
 }
 
+type ReplayApplianceInfo = {
+    host: string
+    udpPort: number
+    sessionId: number
+}
+
+// Mirrors GGPOConsts.TEST_SESSION_ID in the appliance. Running it with --use-test-session
+// keeps this id permanently registered, which is the only way to get a working session id
+// today -- its TCP front door rejects live requests (see replay.rs for the details).
+export const REPLAY_TEST_SESSION_ID = 12345
+
+// Bytes of input per player (Program.cs INPUT_SIZE). The appliance divides TotalInputSize by
+// the player count to work out where each player's bytes land in the merged frame, so this
+// has to agree with what the emulator actually sends.
+export const REPLAY_INPUT_SIZE_PER_PLAYER = 5
+
 type SpectateRelayInfo = {
     relayHost: string
     relayUdpPort: number
@@ -166,12 +182,13 @@ type MockSpectateMatchArgs = {
 
 // Dev/test tool: spins up a complete spectating pipeline with no real opponent or backend
 // matchmaking involved — two local bot processes play each other (mirrors startMockMatch
-// above), the playerSlot-0 one publishes to the spectate relay, and a third local process
-// watches it. Requires the relay to actually be running (`npm run spectate-relay` in the
-// backend repo) and reachable at keys.SPECTATE_RELAY_HOST — this only launches emulator
-// processes, it doesn't start or check the relay itself.
+// above), the playerSlot-0 one publishes to the spectate relay, and two more local processes
+// watch it (four emulator instances total). Requires the relay to actually be running
+// (`npm run spectate-relay` in the backend repo) and reachable at keys.SPECTATE_RELAY_HOST —
+// this only launches emulator processes, it doesn't start or check the relay itself.
 export async function startMockSpectateMatch({ gameName }: MockSpectateMatchArgs = {}): Promise<void> {
     const { emulatorPath, ggpoDelay, trainingPath, labMusicMuted } = useSettingsStore.getState()
+    const { globalUser } = useUserStore.getState()
 
     if (!emulatorPath || !emulatorPath.trim().length) {
         console.error('[v2] startMockSpectateMatch: emulator path not set')
@@ -214,13 +231,19 @@ export async function startMockSpectateMatch({ gameName }: MockSpectateMatchArgs
         luaPath: undefined,
         rom: romName,
     })
-    const watcherArgs = buildSpectateWatchArgs({
+    // Viewer 1 uses your real account name for spectator-only chat, since that's the instance
+    // you'd actually type chat from while testing; viewer 2 keeps a distinct placeholder so
+    // multi-spectator chat still has two visibly different identities to test with.
+    const realUserName = globalUser?.userName || globalUser?.userEmail || 'Mock Viewer 1'
+    const watcherArgs = [1].map(n => buildSpectateWatchArgs({
         emulatorPath,
         rom: romName,
-        uid: 'mock-spectate-viewer',
-        userName: 'Mock Viewer',
+        uid: `mock-spectate-viewer-${n}`,
+        userName: n === 1 ? realUserName : `Mock Viewer ${n}`,
         relay,
-    })
+        player1Name: 'Mock Host',
+        player2Name: 'Mock Opponent',
+    }))
 
     const musicVolume = labMusicMuted ? 0 : 127
     await invoke('kill_mock_emulators').catch(() => {})
@@ -229,17 +252,85 @@ export async function startMockSpectateMatch({ gameName }: MockSpectateMatchArgs
         invoke('launch_emulator', { exePath: emulatorPath, args: opponentArgs, matchId, musicVolume }),
     ])
 
-    // Give the host a moment to register with the relay and start publishing before the
-    // spectator tries to fetch a snapshot — otherwise the very first connection attempt is
-    // almost guaranteed to hit "no publisher yet" on the relay.
+    // Small delay so the host/opponent are actually up and publishing before the spectators try
+    // to connect. Not load-bearing for correctness — InitSpectatorConnection (fbn_spectate.cpp)
+    // retries the whole handshake against the relay for up to SPECTATE_CONNECT_RETRY_BUDGET_MS
+    // (20s) on its own regardless of this delay — just avoids a guaranteed-failed first attempt.
     await new Promise(resolve => setTimeout(resolve, 1500))
 
-    await invoke('launch_emulator', {
+    await Promise.all(watcherArgs.map((args, i) => invoke('launch_emulator', {
         exePath: emulatorPath,
-        args: watcherArgs,
-        matchId: `${matchId}-viewer`,
+        args,
+        matchId: `${matchId}-viewer-${i + 1}`,
         musicVolume,
+    })))
+}
+
+type MockReplayMatchArgs = {
+    gameName?: string | null
+    host: string
+    udpPort: number
+    sessionId: number
+}
+
+// Dev/test tool: launches two local bot emulators that play each other and both report their
+// inputs to a running ReplayAppliance, which merges them into a single <sessionId>.replay
+// file. Mirrors startMockSpectateMatch above -- no opponent, backend, or matchmaking needed.
+// Requires the appliance to already be listening on host:udpPort with sessionId registered
+// (start it from the Lab page, or run it yourself with --use-test-session). This only spawns
+// emulators; it neither starts nor health-checks the appliance.
+export async function startMockReplayMatch({
+    gameName,
+    host,
+    udpPort,
+    sessionId,
+}: MockReplayMatchArgs): Promise<void> {
+    const { emulatorPath, ggpoDelay, trainingPath, labMusicMuted } = useSettingsStore.getState()
+
+    if (!emulatorPath || !emulatorPath.trim().length) {
+        console.error('[v2] startMockReplayMatch: emulator path not set')
+        return
+    }
+
+    const romName = typeof gameName === 'string' && gameName.trim().length ? gameName.trim() : DEFAULT_GAME_ROM
+    const delay = Number.parseInt(ggpoDelay || '0', 10) || 0
+    const matchId = `mock-replay-${Date.now()}`
+    const replay: ReplayApplianceInfo = { host, udpPort, sessionId }
+
+    const matchLuaPath = romName === DEFAULT_GAME_ROM
+        ? ((await resolveMatchLuaPath(emulatorPath)) || trainingPath)
+        : undefined
+
+    const playerArgs = buildEmulatorArgs({
+        emulatorPath,
+        playerIndex: 1,
+        localPort: 7000,
+        remotePort: 7001,
+        playerName: 'Replay P1',
+        delay,
+        luaPath: matchLuaPath,
+        rom: romName,
+        replay,
     })
+
+    const opponentArgs = buildEmulatorArgs({
+        emulatorPath,
+        playerIndex: 2,
+        localPort: 7001,
+        remotePort: 7000,
+        playerName: 'Replay P2',
+        delay,
+        luaPath: undefined,
+        rom: romName,
+        replay,
+    })
+
+    const musicVolume = labMusicMuted ? 0 : 127
+    await invoke('kill_mock_emulators').catch(() => {})
+    await Promise.all([
+        invoke('launch_emulator', { exePath: emulatorPath, args: playerArgs, matchId, musicVolume }),
+        invoke('launch_emulator', { exePath: emulatorPath, args: opponentArgs, matchId, musicVolume }),
+    ])
 }
 
 type SpectateWatchArgsOptions = {
@@ -248,14 +339,20 @@ type SpectateWatchArgsOptions = {
     uid: string
     userName?: string
     relay: SpectateRelayInfo
+    // Who the spectator is watching, for the overlay's "who's playing" text at the top of the
+    // screen (see InitSpectatorConnection in fbn_spectate.cpp) -- the spectate-relay itself never
+    // carries match metadata, only opaque confirmed-input bytes, so these have to be passed in
+    // directly rather than discovered from the relay connection.
+    player1Name?: string
+    player2Name?: string
 }
 
-function buildSpectateWatchArgs({ emulatorPath, rom, uid, userName, relay }: SpectateWatchArgsOptions): string[] {
+function buildSpectateWatchArgs({ emulatorPath, rom, uid, userName, relay, player1Name, player2Name }: SpectateWatchArgsOptions): string[] {
     const normalizedPath = emulatorPath.toLowerCase()
     if (!normalizedPath.endsWith('fs-fbneo.exe') && !normalizedPath.endsWith('fs-fbneo')) {
         console.warn('[v2] Spectating is only supported by hyper-reflector-fs-fbneo; the configured emulator path does not look like it.')
     }
-    return [
+    const args = [
         '--rom', rom,
         'spectate',
         '--relay-host', relay.relayHost,
@@ -265,6 +362,9 @@ function buildSpectateWatchArgs({ emulatorPath, rom, uid, userName, relay }: Spe
         '--uid', uid,
         '-n', userName || uid,
     ]
+    if (player1Name) args.push('--p1-name', player1Name)
+    if (player2Name) args.push('--p2-name', player2Name)
+    return args
 }
 
 type BuildArgsOptions = {
@@ -281,6 +381,10 @@ type BuildArgsOptions = {
     // playerSlot 0. Ignored entirely for emulator paths other than fs-fbneo, since spectating
     // is a hyper-reflector-fs-fbneo-only feature.
     spectate?: SpectateRelayInfo & { uid: string }
+    // Records this match to a ReplayAppliance. Unlike spectate, this is applied to BOTH
+    // players: the appliance only writes a frame once every player has submitted it
+    // (GameRecorder.MergeInputs), so a one-sided hookup records nothing at all.
+    replay?: ReplayApplianceInfo
 }
 
 function buildEmulatorArgs({
@@ -293,6 +397,7 @@ function buildEmulatorArgs({
     luaPath,
     rom,
     spectate,
+    replay,
 }: BuildArgsOptions): string[] {
     const normalizedPath = emulatorPath.toLowerCase()
     const args: string[] = []
@@ -313,6 +418,9 @@ function buildEmulatorArgs({
             '-d', String(delay),
             '--net-delay', String("off")
         )
+        if (replay) {
+            args.push('-s', replay.host + ':' + String(replay.udpPort), '-i', String(replay.sessionId))
+        }
         if (spectate && playerIndex === 1) {
             args.push(
                 '--spectate',

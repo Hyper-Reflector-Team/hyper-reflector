@@ -36,12 +36,21 @@ pub fn extract_to_json(
     for (idx, &slot_num) in slots.iter().enumerate() {
         let pos = if replicate { offset } else { offset + idx * count };
 
-        let block: Vec<Value> = (pos..pos + count)
-            .map(|i| {
-                let [r, g, b] = if i < colors.len() { colors[i] } else { [0, 0, 0] };
-                json!([r, g, b])
-            })
-            .collect();
+        // Only emit entries the source palette actually has. Padding missing
+        // entries with a fabricated [0,0,0] bakes literal black into the JSON,
+        // which the emulator then applies verbatim — showing as pitch-black
+        // colors in-game whenever the source PNG has fewer than `count`
+        // distinct palette entries. Truncating instead lets the emulator fall
+        // back to the character's real ROM color for the uncovered indices.
+        let end = (pos + count).min(colors.len());
+        let block: Vec<Value> = if pos < end {
+            colors[pos..end]
+                .iter()
+                .map(|&[r, g, b]| json!([r, g, b]))
+                .collect()
+        } else {
+            Vec::new()
+        };
 
         if pos < colors.len() {
             previews.push((slot_num, colors[pos]));

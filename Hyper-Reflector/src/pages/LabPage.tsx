@@ -9,6 +9,7 @@ import {
   ensureDefaultTrainingPath,
 } from '../utils/pathSettings'
 import { GAMES } from '../games'
+import { ReplayAppliancePanel } from '../components/replay/ReplayAppliancePanel'
 
 const SFIII_ROM = 'sfiii3nr1'
 
@@ -299,6 +300,8 @@ export function LabPage() {
             </div>
           </div>
         </div>
+
+        <ReplayAppliancePanel gameName={labSelectedGame} />
 
         {/* Palette extractor */}
         {SHOW_PALETTE_EXTRACTOR && (

@@ -14,6 +14,12 @@ use walkdir::WalkDir;
 mod proxy;
 use proxy::{kill_emulator_only, start_proxy, stop_proxy, ProxyManager};
 mod palette;
+mod replay;
+use replay::{
+    delete_replay_file, list_replay_files, replay_appliance_status, replay_request_session,
+    resolve_replay_data_dir, start_replay_appliance, stop_replay_appliance, watch_replay,
+    ApplianceState,
+};
 
 // This saves the child process
 struct MockChild {
@@ -718,6 +724,7 @@ pub fn run() {
         .manage(Arc::new(Mutex::new(ProcState::default())))
         .manage(AudioState::default())
         .manage(ProxyManager::new())
+        .manage(ApplianceState::new())
         .invoke_handler(tauri::generate_handler![
             play_sound,
             stop_sound,
@@ -733,7 +740,15 @@ pub fn run() {
             read_files_text,
             write_files_text,
             extract_palette_to_json,
-            write_hyper_settings_cmd
+            write_hyper_settings_cmd,
+            start_replay_appliance,
+            stop_replay_appliance,
+            replay_appliance_status,
+            replay_request_session,
+            list_replay_files,
+            watch_replay,
+            resolve_replay_data_dir,
+            delete_replay_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
