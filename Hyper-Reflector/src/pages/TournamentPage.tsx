@@ -27,6 +27,7 @@ export function TournamentPage({ currentUser, liveUpdates }: TournamentPageProps
         tournamentId={selectedId}
         source={source}
         currentUid={currentUser?.uid ?? null}
+        currentName={currentUser?.userName}
         refreshSignal={refreshSignal}
         onBack={() => setSelectedId(null)}
       />

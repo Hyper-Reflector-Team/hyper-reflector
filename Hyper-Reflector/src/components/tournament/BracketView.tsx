@@ -18,7 +18,6 @@ type BracketViewProps = {
   /** Best seed first. */
   registrations: TournamentRegistration[]
   isOrganizer: boolean
-  disabled: boolean
   onReportWinner: (matchId: string, winnerUid: string) => void
   onAssignSlot: (matchId: string, slotNum: 1 | 2, uid: string | null) => void
   onSwapPlayers: (uidA: string, uidB: string) => void
@@ -103,16 +102,15 @@ type EditableSlotProps = {
   slot: TournamentMatchSlot
   players: TournamentRegistration[]
   canBeEmpty: boolean
-  disabled: boolean
   onAssign: (uid: string | null) => void
   onReport?: () => void
 }
 
-function EditableSlot({ slot, players, canBeEmpty, disabled, onAssign, onReport }: EditableSlotProps) {
+function EditableSlot({ slot, players, canBeEmpty, onAssign, onReport }: EditableSlotProps) {
   const { t } = useTranslation()
   const uid = slot.uid
-  const drag = useDraggable({ id: uid ?? 'empty', disabled: disabled || !uid })
-  const drop = useDroppable({ id: uid ?? 'empty', disabled: disabled || !uid })
+  const drag = useDraggable({ id: uid ?? 'empty', disabled: !uid })
+  const drop = useDroppable({ id: uid ?? 'empty', disabled: !uid })
   const reportLabel = t('tournamentPage.reportAsWinner', { name: slot.userName ?? '' })
 
   return (
@@ -129,7 +127,6 @@ function EditableSlot({ slot, players, canBeEmpty, disabled, onAssign, onReport 
         <Select
           aria-label={t('tournamentPage.playerName')}
           value={uid ?? ''}
-          disabled={disabled}
           onChange={(e) => onAssign(e.target.value || null)}
           style={{ height: 26 }}
         >
@@ -141,8 +138,7 @@ function EditableSlot({ slot, players, canBeEmpty, disabled, onAssign, onReport 
             type="button"
             size="sm"
             variant="primary"
-            disabled={disabled}
-            title={reportLabel}
+              title={reportLabel}
             aria-label={reportLabel}
             onClick={onReport}
           >
@@ -155,7 +151,7 @@ function EditableSlot({ slot, players, canBeEmpty, disabled, onAssign, onReport 
 }
 
 function MatchCell({
-  match, tournament, matches, registrations, isOrganizer, disabled, seeds, movable,
+  match, tournament, matches, registrations, isOrganizer, seeds, movable,
   onReportWinner, onAssignSlot, onRevertMatch,
 }: MatchListProps & { match: TournamentMatch }) {
   const { t } = useTranslation()
@@ -177,8 +173,7 @@ function MatchCell({
               slot={slot}
               players={registrations.filter((r) => movable.has(r.uid) || !seeds.has(r.uid))}
               canBeEmpty={tournament.format === 'single-elim' && isReady && bothFilled}
-              disabled={disabled}
-              onAssign={(next) => onAssignSlot(match.id, slotNum, next)}
+                  onAssign={(next) => onAssignSlot(match.id, slotNum, next)}
               onReport={reportable && uid ? () => onReportWinner(match.id, uid) : undefined}
             />
           )
@@ -187,7 +182,7 @@ function MatchCell({
           <SlotLine key={slotNum}>
             <WinnerButton
               type="button"
-              disabled={!reportable || disabled || !uid}
+              disabled={!reportable || !uid}
               onClick={() => uid && onReportWinner(match.id, uid)}
             >
               <SlotName slot={slot} isWinner={!!uid && match.winnerUid === uid} seed={uid ? seeds.get(uid) : undefined} />
@@ -199,7 +194,7 @@ function MatchCell({
         <Text as="p" size="xs" tone="muted" style={{ padding: '2px 8px 6px' }}>{t('tournamentPage.reportWinner')}</Text>
       )}
       {revertible && (
-        <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => onRevertMatch(match.id)}>
+        <Button type="button" size="sm" variant="ghost" onClick={() => onRevertMatch(match.id)}>
           {t('tournamentPage.editResult')}
         </Button>
       )}

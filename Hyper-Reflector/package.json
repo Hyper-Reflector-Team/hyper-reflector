@@ -11,7 +11,7 @@
     "site:build": "vite build --config vite.site.config.ts",
     "build-dev": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/local-tournaments-test.mjs",
+    "test": "node --test tests/local-tournaments-test.mjs tests/tournament-editor-test.mjs",
     "tauri": "tauri",
     "clean:storage": "node src-tauri/utils/cleanStorage.js"
   },

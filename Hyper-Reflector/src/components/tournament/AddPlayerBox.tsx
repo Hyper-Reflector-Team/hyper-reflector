@@ -1,22 +1,22 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { UserPlus } from 'lucide-react'
-import { MAX_PLAYER_NAME_LENGTH } from '../../tournaments/localTournaments'
-import type { FoundPlayer, NewPlayer, TournamentSource } from '../../tournaments/tournamentSource'
+import { MAX_PLAYER_NAME_LENGTH, type AddedPlayer } from '../../tournaments/tournamentRules'
+import type { FoundPlayer, TournamentSource } from '../../tournaments/tournamentSource'
 import { Button, Input, ListButton, PlayerRow, Popover, Row, Text } from '../../ui'
 
 const SEARCH_DELAY_MS = 250
 
 type AddPlayerBoxProps = {
-  disabled: boolean
   /** Leave out to add players by name only. */
   onSearch?: TournamentSource['searchPlayers']
   /** Players already in the tournament are not suggested. */
   takenUids: string[]
-  onAdd: (player: NewPlayer) => Promise<boolean>
+  /** Returns false when the player could not be added. */
+  onAdd: (player: AddedPlayer) => boolean
 }
 
-export function AddPlayerBox({ disabled, onSearch, takenUids, onAdd }: AddPlayerBoxProps) {
+export function AddPlayerBox({ onSearch, takenUids, onAdd }: AddPlayerBoxProps) {
   const { t } = useTranslation()
   const listId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -45,14 +45,11 @@ export function AddPlayerBox({ disabled, onSearch, takenUids, onAdd }: AddPlayer
   }, [name])
 
   const players = name ? found.players.filter((p) => !takenUids.includes(p.uid)) : []
-  const options: { key: string; player: NewPlayer; match?: FoundPlayer }[] = [
-    ...players.map((match) => ({ key: match.uid, player: { uid: match.uid }, match })),
-    { key: 'guest', player: { name } },
-  ]
+  const options: (FoundPlayer | null)[] = [...players, null]
 
-  const add = async (player: NewPlayer) => {
-    if (disabled || !name) return
-    if (await onAdd(player)) setText('')
+  const add = (match: FoundPlayer | null) => {
+    if (!name) return
+    if (onAdd(match ?? { uid: `guest-${crypto.randomUUID()}`, userName: name, isGuest: true })) setText('')
     inputRef.current?.focus()
   }
 
@@ -75,7 +72,7 @@ export function AddPlayerBox({ disabled, onSearch, takenUids, onAdd }: AddPlayer
       onSubmit={(e: React.FormEvent) => {
         e.preventDefault()
         // Wait for the search, so Enter never adds a stranger or a duplicate by accident.
-        if (!isSearching) void add((options[selected] ?? options[0]).player)
+        if (!isSearching) add(options[selected] ?? null)
       }}
     >
       <div
@@ -102,18 +99,18 @@ export function AddPlayerBox({ disabled, onSearch, takenUids, onAdd }: AddPlayer
         />
         {showOptions && (
           <Popover id={listId} role="listbox" style={{ top: '100%', left: 0, right: 0, marginTop: 4 }}>
-            {options.map(({ key, player, match }, i) => (
+            {options.map((match, i) => (
               <ListButton
-                key={key}
+                key={match?.uid ?? 'guest'}
                 id={`${listId}-${i}`}
                 type="button"
                 role="option"
                 tabIndex={-1}
                 aria-selected={i === selected}
                 selected={i === selected}
-                disabled={disabled || (!match && isSearching)}
+                disabled={!match && isSearching}
                 onMouseMove={() => setSelected(i)}
-                onClick={() => void add(player)}
+                onClick={() => add(match)}
               >
                 {match ? (
                   <PlayerRow name={match.userName} country={match.countryCode} />
@@ -128,7 +125,7 @@ export function AddPlayerBox({ disabled, onSearch, takenUids, onAdd }: AddPlayer
           </Popover>
         )}
       </div>
-      <Button type="submit" variant="primary" disabled={disabled || !name || isSearching}>
+      <Button type="submit" variant="primary" disabled={!name || isSearching}>
         {t('tournamentPage.addPlayer')}
       </Button>
     </Row>

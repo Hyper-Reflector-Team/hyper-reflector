@@ -105,7 +105,8 @@
     "copyLink": "Copy web link",
     "linkCopied": "Link copied",
     "copyFailed": "Could not copy the link.",
-    "refreshFailed": "Could not refresh. This may be out of date."
+    "refreshFailed": "Could not refresh. This may be out of date.",
+    "saving": "保存中..."
   },
   "appV2": {
     "appName": "Hyper Reflector",

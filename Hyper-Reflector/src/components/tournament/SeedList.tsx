@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import {
@@ -37,18 +36,17 @@ type SeedRowProps = {
   player: TournamentRegistration
   seed: number
   editable: boolean
-  disabled: boolean
   onMove: (seed: number) => void
   onRemove: () => void
 }
 
-function SeedRow({ player, seed, editable, disabled, onMove, onRemove }: SeedRowProps) {
+function SeedRow({ player, seed, editable, onMove, onRemove }: SeedRowProps) {
   const { t } = useTranslation()
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: player.uid,
-    disabled: !editable || disabled,
+    disabled: !editable,
   })
-  const hasRating = !player.isMock && !player.isGuest
+  const hasRating = !player.isMock && !player.isGuest && player.accountElo !== null
 
   return (
     <li
@@ -76,7 +74,6 @@ function SeedRow({ player, seed, editable, disabled, onMove, onRemove }: SeedRow
               type="number"
               min={1}
               defaultValue={seed}
-              disabled={disabled}
               aria-label={t('tournamentPage.seedOf', { name: player.userName })}
               onFocus={(e) => e.target.select()}
               onKeyDown={(e) => {
@@ -102,8 +99,7 @@ function SeedRow({ player, seed, editable, disabled, onMove, onRemove }: SeedRow
                 type="button"
                 size="sm"
                 variant="ghost"
-                disabled={disabled}
-                aria-label={t('tournamentPage.removePlayer', { name: player.userName })}
+                  aria-label={t('tournamentPage.removePlayer', { name: player.userName })}
                 onClick={onRemove}
               >
                 <X size={13} />
@@ -120,33 +116,23 @@ type SeedListProps = {
   /** Best seed first. */
   players: TournamentRegistration[]
   editable: boolean
-  disabled: boolean
-  /** Resolves once the new order is saved and `players` is up to date, or it could not be saved. */
-  onReorder: (uids: string[]) => Promise<unknown>
+  onReorder: (uids: string[]) => void
   onRemove: (uid: string) => void
 }
 
-export function SeedList({ players, editable, disabled, onReorder, onRemove }: SeedListProps) {
-  // Shows the new order while it is being saved.
-  const [savingOrder, setSavingOrder] = useState<string[] | null>(null)
+export function SeedList({ players, editable, onReorder, onRemove }: SeedListProps) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
-  const byUid = new Map(players.map((p) => [p.uid, p]))
-  const shown = savingOrder ? savingOrder.flatMap((uid) => byUid.get(uid) ?? []) : players
-  const uids = shown.map((p) => p.uid)
+  const uids = players.map((p) => p.uid)
 
-  const move = async (from: number, to: number) => {
-    const order = arrayMove(uids, from, Math.min(Math.max(to, 0), uids.length - 1))
-    setSavingOrder(order)
-    await onReorder(order)
-    setSavingOrder(null)
-  }
+  const move = (from: number, to: number) =>
+    onReorder(arrayMove(uids, from, Math.min(Math.max(to, 0), uids.length - 1)))
 
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
-    if (over && active.id !== over.id) void move(uids.indexOf(String(active.id)), uids.indexOf(String(over.id)))
+    if (over && active.id !== over.id) move(uids.indexOf(String(active.id)), uids.indexOf(String(over.id)))
   }
 
   return (
@@ -158,14 +144,13 @@ export function SeedList({ players, editable, disabled, onReorder, onRemove }: S
     >
       <SortableContext items={uids} strategy={verticalListSortingStrategy}>
         <Stack as="ol" gap="none">
-          {shown.map((player, i) => (
+          {players.map((player, i) => (
             <SeedRow
               key={player.uid}
               player={player}
               seed={i + 1}
               editable={editable}
-              disabled={disabled}
-              onMove={(seed) => void move(i, seed - 1)}
+              onMove={(seed) => move(i, seed - 1)}
               onRemove={() => onRemove(player.uid)}
             />
           ))}

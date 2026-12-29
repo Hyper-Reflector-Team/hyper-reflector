@@ -1,19 +1,11 @@
-import type { Tournament, TournamentMatch, TournamentRegistration, TournamentStatus } from '../types'
-import { MAX_PLAYERS, advanceMatch, assignSlot, generateBracket, revertMatch, swapPlayers } from './bracketEngine'
+import type { Tournament, TournamentView } from '../types'
+import { applyAction } from './tournamentRules'
 import type { TournamentSource } from './tournamentSource'
 
 export const LOCAL_TOURNAMENTS_KEY = 'hyper-reflector-local-tournaments'
 export const LOCAL_ORGANIZER_UID = 'local'
-export const MAX_PLAYER_NAME_LENGTH = 32
-const NOT_STARTED: TournamentStatus[] = ['registration_open', 'seeding']
-const NOT_FINISHED: TournamentStatus[] = [...NOT_STARTED, 'in_progress', 'paused']
 
-type LocalTournament = {
-  tournament: Tournament
-  registrations: TournamentRegistration[]
-  matches: TournamentMatch[]
-}
-type StoredTournaments = Record<string, LocalTournament>
+type StoredTournaments = Record<string, TournamentView>
 
 export type LocalTournamentSource = TournamentSource & Required<Pick<TournamentSource, 'remove'>>
 
@@ -66,37 +58,13 @@ export function createLocalTournaments(storage: Pick<Storage, 'getItem' | 'setIt
     }
   }
 
-  const change = (id: string, action: (entry: LocalTournament) => void) =>
+  const change = (id: string, action: (entry: TournamentView) => void) =>
     run(() => {
       const tournaments = read()
       action(find(tournaments, id))
       write(tournaments)
       return {}
     })
-
-  const requireStatus = ({ tournament }: LocalTournament, allowed: TournamentStatus[], message: string) => {
-    if (!allowed.includes(tournament.status)) throw new Error(message)
-  }
-
-  const setStatus = (id: string, from: TournamentStatus[], to: TournamentStatus, dateField?: 'cancelledAt') =>
-    change(id, entry => {
-      requireStatus(entry, from, `Cannot do that while the tournament is ${entry.tournament.status.replace('_', ' ')}`)
-      entry.tournament.status = to
-      if (dateField) entry.tournament[dateField] = Date.now()
-    })
-
-  const buildBracket = (entry: LocalTournament) => {
-    entry.matches = generateBracket(
-      entry.registrations.map(({ uid, userName }) => ({ uid, userName })),
-      entry.tournament.format,
-    ).matches
-  }
-
-  /** New players or seeds change a bracket that was already made but not started. */
-  const setPlayers = (entry: LocalTournament, registrations: TournamentRegistration[]) => {
-    entry.registrations = registrations
-    if (entry.tournament.status === 'seeding') buildBracket(entry)
-  }
 
   return {
     isLocal: true,
@@ -130,108 +98,9 @@ export function createLocalTournaments(storage: Pick<Storage, 'getItem' | 'setIt
         return { tournament }
       }),
 
-    update: (id, details) =>
+    send: (id, action) =>
       change(id, entry => {
-        if (details.name !== undefined && !details.name.trim()) throw new Error('A name is required')
-        const max = details.maxParticipants
-        if (max != null && !(max >= Math.max(2, entry.registrations.length))) {
-          throw new Error('The player limit is too low')
-        }
-        Object.assign(entry.tournament, details)
-      }),
-
-    addPlayer: (id, player) =>
-      change(id, entry => {
-        requireStatus(entry, NOT_STARTED, 'Players can only be added before the tournament starts')
-        const userName = 'name' in player ? player.name.trim() : ''
-        if (!userName) throw new Error('Enter a player name')
-        if (userName.length > MAX_PLAYER_NAME_LENGTH) {
-          throw new Error(`Player names can be up to ${MAX_PLAYER_NAME_LENGTH} characters`)
-        }
-        if (entry.registrations.some(r => r.userName.toLowerCase() === userName.toLowerCase())) {
-          throw new Error(`${userName} is already in this tournament`)
-        }
-        const { maxParticipants, format } = entry.tournament
-        if (entry.registrations.length >= Math.min(maxParticipants ?? Infinity, MAX_PLAYERS[format])) {
-          throw new Error('This tournament is full')
-        }
-        const uid = crypto.randomUUID()
-        setPlayers(entry, [
-          ...entry.registrations,
-          { uid, userName, countryCode: '', accountElo: 1200, seed: null, isGuest: true, registeredAt: Date.now() },
-        ])
-      }),
-
-    removePlayer: (id, uid) =>
-      change(id, entry => {
-        requireStatus(entry, NOT_STARTED, 'Players can only be removed before the tournament starts')
-        setPlayers(entry, entry.registrations.filter(r => r.uid !== uid))
-      }),
-
-    setSeeds: (id, uids) =>
-      change(id, entry => {
-        requireStatus(entry, NOT_STARTED, 'Seeds can only be changed before the tournament starts')
-        const place = new Map(uids.map((uid, i) => [uid, i]))
-        const seeded = [...entry.registrations]
-          .sort((a, b) => (place.get(a.uid) ?? uids.length) - (place.get(b.uid) ?? uids.length))
-          .map((r, i) => ({ ...r, seed: i + 1 }))
-        setPlayers(entry, seeded)
-      }),
-
-    generateBracket: id =>
-      change(id, entry => {
-        requireStatus(entry, NOT_STARTED, 'This tournament has already started')
-        buildBracket(entry)
-        entry.tournament.status = 'seeding'
-      }),
-
-    start: id =>
-      change(id, entry => {
-        requireStatus(entry, NOT_STARTED, 'This tournament has already started')
-        if (entry.tournament.status === 'registration_open') buildBracket(entry)
-        entry.tournament.status = 'in_progress'
-        entry.tournament.startedAt = Date.now()
-      }),
-
-    pause: id => setStatus(id, ['in_progress'], 'paused'),
-    resume: id => setStatus(id, ['paused'], 'in_progress'),
-    cancel: id =>
-      setStatus(id, NOT_FINISHED, 'cancelled', 'cancelledAt'),
-
-    assignSlot: (id, matchId, slotNum, uid) =>
-      change(id, entry => {
-        requireStatus(entry, NOT_FINISHED, 'This tournament is over')
-        const participant = uid ? entry.registrations.find(r => r.uid === uid) : null
-        if (participant === undefined) throw new Error('Player not found')
-        entry.matches = assignSlot(entry.matches, matchId, slotNum, participant).matches
-      }),
-
-    swapPlayers: (id, uidA, uidB) =>
-      change(id, entry => {
-        requireStatus(entry, NOT_FINISHED, 'This tournament is over')
-        entry.matches = swapPlayers(entry.matches, uidA, uidB).matches
-      }),
-
-    reportMatch: (id, matchId, winnerUid) =>
-      change(id, entry => {
-        requireStatus(entry, ['in_progress'], 'Results can only be reported while the tournament is in progress')
-        const { matches, completed } = advanceMatch(entry.matches, matchId, winnerUid)
-        entry.matches = matches
-        if (completed) {
-          entry.tournament.status = 'completed'
-          entry.tournament.completedAt = Date.now()
-        }
-      }),
-
-    revertMatch: (id, matchId) =>
-      change(id, entry => {
-        requireStatus(entry, ['in_progress', 'paused', 'completed'], 'This result can no longer be changed')
-        const { matches, wasFinal } = revertMatch(entry.matches, matchId)
-        entry.matches = matches
-        if (wasFinal && entry.tournament.status === 'completed') {
-          entry.tournament.status = 'in_progress'
-          entry.tournament.completedAt = null
-        }
+        Object.assign(entry, applyAction(entry, action))
       }),
 
     remove: id =>

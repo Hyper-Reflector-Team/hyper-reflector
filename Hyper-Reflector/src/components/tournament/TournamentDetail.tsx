@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import styled from '@emotion/styled'
 import { ArrowLeft, Link, Pencil, RefreshCcw, Shuffle, Trash2 } from 'lucide-react'
 import { getGameName } from '../../games'
+import type { TournamentAction } from '../../tournaments/tournamentRules'
 import type { TournamentSource } from '../../tournaments/tournamentSource'
 import { detectBrowserTimezone, formatInZone, formatViewerLocal } from '../../utils/timezone'
 import {
@@ -14,22 +14,12 @@ import { FORMAT_LABELS } from './formats'
 import { SeedList } from './SeedList'
 import { STATUS } from './TournamentCard'
 import { TournamentDialog } from './TournamentDialog'
-import { useTournamentView } from './useTournamentView'
-
-const Blocker = styled.div`
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-`
+import { useTournamentEditor } from './useTournamentEditor'
 
 /** Asks for a second click before doing something that cannot be undone. */
-function ConfirmButton({ label, confirmLabel, disabled, onConfirm }: {
+function ConfirmButton({ label, confirmLabel, onConfirm }: {
   label: React.ReactNode
   confirmLabel: React.ReactNode
-  disabled?: boolean
   onConfirm: () => void
 }) {
   const [asked, setAsked] = useState(false)
@@ -37,7 +27,6 @@ function ConfirmButton({ label, confirmLabel, disabled, onConfirm }: {
     <Button
       type="button"
       variant={asked ? 'danger' : 'secondary'}
-      disabled={disabled}
       onBlur={() => setAsked(false)}
       onClick={() => {
         setAsked(!asked)
@@ -62,6 +51,7 @@ type TournamentDetailProps = {
   tournamentId: string
   source: TournamentSource
   currentUid: string | null
+  currentName?: string
   /** The tournament is loaded again whenever this is different. */
   refreshSignal?: unknown
   onBack: () => void
@@ -70,27 +60,18 @@ type TournamentDetailProps = {
 }
 
 export function TournamentDetail({
-  tournamentId, source, currentUid, refreshSignal, onBack, onNeedSignIn,
+  tournamentId, source, currentUid, currentName, refreshSignal, onBack, onNeedSignIn,
 }: TournamentDetailProps) {
   const { t } = useTranslation()
-  const { view, failed, reload } = useTournamentView(source, tournamentId, refreshSignal)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { view, saving, failed, error, editor } = useTournamentEditor(source, tournamentId, refreshSignal)
+  const [problem, setProblem] = useState<string | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [mockCount, setMockCount] = useState('4')
   const [linkCopied, setLinkCopied] = useState(false)
 
-  const run = async (action: () => Promise<{ error?: string } | void>) => {
-    setBusy(true)
-    setError(null)
-    try {
-      const failure = (await action())?.error
-      if (failure) setError(failure)
-      await reload()
-      return !failure
-    } finally {
-      setBusy(false)
-    }
+  const act = (action: TournamentAction) => {
+    setProblem(null)
+    return editor.act(action)
   }
 
   const backButton = (
@@ -119,7 +100,7 @@ export function TournamentDetail({
   const isOrganizer = source.isLocal || (!!currentUid && currentUid === tournament.organizerUid)
   const isRegistered = !!currentUid && registrations.some((r) => r.uid === currentUid)
 
-  const setSeeds = (players: typeof registrations) => run(() => source.setSeeds(tournamentId, players.map((r) => r.uid)))
+  const setSeeds = (players: typeof registrations) => act({ type: 'setSeeds', uids: players.map((r) => r.uid) })
   const sortedBy = (value: (r: (typeof registrations)[number]) => number) =>
     [...registrations].sort((a, b) => value(a) - value(b))
 
@@ -129,16 +110,16 @@ export function TournamentDetail({
       setLinkCopied(true)
       setTimeout(() => setLinkCopied(false), 2000)
     } catch {
-      setError(t('tournamentPage.copyFailed'))
+      setProblem(t('tournamentPage.copyFailed'))
     }
   }
 
   return (
     <Page width={940}>
-      {busy && <Blocker><Spinner size={32} /></Blocker>}
       <Row justify="space-between" wrap>
         {backButton}
         <Row wrap>
+          {saving && !source.isLocal && <Text role="status" size="sm" tone="muted">{t('tournamentPage.saving')}</Text>}
           {source.getWebUrl && (
             <Button type="button" onClick={() => void copyLink()}>
               <Link size={13} /> {linkCopied ? t('tournamentPage.linkCopied') : t('tournamentPage.copyLink')}
@@ -150,12 +131,12 @@ export function TournamentDetail({
               confirmLabel={t('tournamentPage.clickAgainToDelete')}
               onConfirm={async () => {
                 const res = await source.remove!(tournamentId)
-                if (res.error) setError(res.error)
+                if (res.error) setProblem(res.error)
                 else onBack()
               }}
             />
           ) : (
-            <Button type="button" disabled={busy} onClick={() => void run(async () => {})}>
+            <Button type="button" onClick={() => void editor.reload()}>
               <RefreshCcw size={13} /> {t('playerProfilePage.refresh')}
             </Button>
           )}
@@ -171,7 +152,6 @@ export function TournamentDetail({
               type="button"
               size="sm"
               variant="ghost"
-              disabled={busy}
               title={t('tournamentPage.editTournament')}
               aria-label={t('tournamentPage.editTournament')}
               onClick={() => setEditOpen(true)}
@@ -193,9 +173,9 @@ export function TournamentDetail({
         )}
       </Stack>
 
-      <ErrorText>{error ?? (failed ? t('tournamentPage.refreshFailed') : null)}</ErrorText>
+      <ErrorText>{problem ?? error ?? (failed ? t('tournamentPage.refreshFailed') : null)}</ErrorText>
 
-      {source.register && isOpen && (currentUid || onNeedSignIn) && (
+      {!source.isLocal && isOpen && (currentUid || onNeedSignIn) && (
         <Panel>
           <Row pad="md" justify="space-between">
             <Text tone="muted">
@@ -206,10 +186,13 @@ export function TournamentDetail({
             <Button
               type="button"
               variant={isRegistered ? 'secondary' : 'primary'}
-              disabled={busy}
               onClick={() => {
                 if (!currentUid) return onNeedSignIn?.()
-                void run(() => (isRegistered ? source.withdraw!(tournamentId) : source.register!(tournamentId)))
+                act(
+                  isRegistered
+                    ? { type: 'withdraw', uid: currentUid }
+                    : { type: 'register', player: { uid: currentUid, userName: currentName || t('playerProfilePage.you') } },
+                )
               }}
             >
               {isRegistered
@@ -224,10 +207,9 @@ export function TournamentDetail({
         <Section title={`${t('tournamentPage.players')} (${registrations.length})`}>
           {isOrganizer && (
             <AddPlayerBox
-              disabled={busy}
               onSearch={source.searchPlayers}
               takenUids={registrations.map((r) => r.uid)}
-              onAdd={(player) => run(() => source.addPlayer(tournamentId, player))}
+              onAdd={(player) => act({ type: 'addPlayer', player })}
             />
           )}
           {isOrganizer && registrations.length > 1 && (
@@ -237,14 +219,14 @@ export function TournamentDetail({
               </Text>
               <Row wrap>
                 {!source.isLocal && (
-                  <Button type="button" size="sm" disabled={busy} onClick={() => void setSeeds(sortedBy((r) => -r.accountElo))}>
+                  <Button type="button" size="sm" onClick={() => setSeeds(sortedBy((r) => -(r.accountElo ?? 1200)))}>
                     {t('tournamentPage.seedByRating')}
                   </Button>
                 )}
-                <Button type="button" size="sm" disabled={busy} onClick={() => void setSeeds(sortedBy((r) => r.registeredAt ?? 0))}>
+                <Button type="button" size="sm" onClick={() => setSeeds(sortedBy((r) => r.registeredAt ?? 0))}>
                   {t('tournamentPage.seedByRegistration')}
                 </Button>
-                <Button type="button" size="sm" disabled={busy} onClick={() => void setSeeds(shuffled(registrations))}>
+                <Button type="button" size="sm" onClick={() => setSeeds(shuffled(registrations))}>
                   <Shuffle size={12} /> {t('tournamentPage.shuffle')}
                 </Button>
               </Row>
@@ -258,9 +240,8 @@ export function TournamentDetail({
             <SeedList
               players={registrations}
               editable={isOrganizer}
-              disabled={busy}
-              onReorder={(uids) => run(() => source.setSeeds(tournamentId, uids))}
-              onRemove={(uid) => void run(() => source.removePlayer(tournamentId, uid))}
+              onReorder={(uids) => act({ type: 'setSeeds', uids })}
+              onRemove={(uid) => act({ type: 'removePlayer', uid })}
             />
           )}
         </Section>
@@ -274,18 +255,17 @@ export function TournamentDetail({
                 <Button
                   type="button"
                   variant="primary"
-                  disabled={busy}
-                  onClick={() => void run(() => source.start(tournamentId))}
+                  onClick={() => act({ type: 'start' })}
                 >
                   {t('tournamentPage.startTournament')}
                 </Button>
-                <Button type="button" disabled={busy} onClick={() => void run(() => source.generateBracket(tournamentId))}>
+                <Button type="button" onClick={() => act({ type: 'generateBracket' })}>
                   {isOpen ? t('tournamentPage.generateBracket') : t('tournamentPage.reseedBracket')}
                 </Button>
               </>
             )}
             {status === 'in_progress' && (
-              <Button type="button" disabled={busy} onClick={() => void run(() => source.pause(tournamentId))}>
+              <Button type="button" onClick={() => act({ type: 'pause' })}>
                 {t('tournamentPage.pauseTournament')}
               </Button>
             )}
@@ -293,20 +273,18 @@ export function TournamentDetail({
               <Button
                 type="button"
                 variant="primary"
-                disabled={busy}
-                onClick={() => void run(() => source.resume(tournamentId))}
+                onClick={() => act({ type: 'resume' })}
               >
                 {t('tournamentPage.resumeTournament')}
               </Button>
             )}
             <ConfirmButton
-              disabled={busy}
               label={t('tournamentPage.cancelTournament')}
               confirmLabel={t('tournamentPage.clickAgainToCancel')}
-              onConfirm={() => void run(() => source.cancel(tournamentId))}
+              onConfirm={() => act({ type: 'cancel' })}
             />
           </Row>
-          {notStarted && source.addMockPlayers && (
+          {notStarted && !source.isLocal && (
             <Row>
               <Input
                 type="number"
@@ -319,8 +297,10 @@ export function TournamentDetail({
               />
               <Button
                 type="button"
-                disabled={busy}
-                onClick={() => void run(() => source.addMockPlayers!(tournamentId, parseInt(mockCount, 10) || 1))}
+                onClick={() => act({
+                  type: 'addMockPlayers',
+                  uids: Array.from({ length: Math.min(parseInt(mockCount, 10) || 1, 64) }, () => `mock-${crypto.randomUUID()}`),
+                })}
               >
                 {t('tournamentPage.addMockPlayers')}
               </Button>
@@ -335,11 +315,10 @@ export function TournamentDetail({
           matches={matches}
           registrations={registrations}
           isOrganizer={isOrganizer}
-          disabled={busy}
-          onReportWinner={(matchId, uid) => void run(() => source.reportMatch(tournamentId, matchId, uid))}
-          onAssignSlot={(matchId, slot, uid) => void run(() => source.assignSlot(tournamentId, matchId, slot, uid))}
-          onSwapPlayers={(uidA, uidB) => void run(() => source.swapPlayers(tournamentId, uidA, uidB))}
-          onRevertMatch={(matchId) => void run(() => source.revertMatch(tournamentId, matchId))}
+          onReportWinner={(matchId, winnerUid) => act({ type: 'reportMatch', matchId, winnerUid })}
+          onAssignSlot={(matchId, slotNum, uid) => act({ type: 'assignSlot', matchId, slotNum, uid })}
+          onSwapPlayers={(uidA, uidB) => act({ type: 'swapPlayers', uidA, uidB })}
+          onRevertMatch={(matchId) => act({ type: 'revertMatch', matchId })}
         />
       )}
 
@@ -349,11 +328,9 @@ export function TournamentDetail({
           registrationCount={registrations.length}
           onClose={() => setEditOpen(false)}
           onSubmit={async ({ format: _format, ...details }) => {
-            const { error: failure } = await source.update(tournamentId, details)
-            if (failure) return false
-            setEditOpen(false)
-            void reload()
-            return true
+            const accepted = act({ type: 'update', details })
+            if (accepted) setEditOpen(false)
+            return accepted
           }}
         />
       )}

@@ -83,7 +83,8 @@ export type TournamentRegistration = {
   uid: string
   userName: string
   countryCode: string
-  accountElo: number
+  /** Null until the server has filled it in. */
+  accountElo: number | null
   seed: number | null
   isMock?: boolean
   /** Added by name, without an account. */

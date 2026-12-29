@@ -20,7 +20,28 @@ const load = async path => {
   })
   return import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`)
 }
-const { createLocalTournaments, LOCAL_TOURNAMENTS_KEY } = await load('localTournaments.ts')
+const { createLocalTournaments: createSource, LOCAL_TOURNAMENTS_KEY } = await load('localTournaments.ts')
+const act = (source, type, ...fields) => (id, ...values) =>
+  source.send(id, { type, ...Object.fromEntries(fields.map((field, i) => [field, values[i]])) })
+const createLocalTournaments = storage => {
+  const source = createSource(storage)
+  return {
+    ...source,
+    addPlayer: (id, { name }) => source.send(id, { type: 'addPlayer', player: { uid: crypto.randomUUID(), userName: name, isGuest: true } }),
+    update: act(source, 'update', 'details'),
+    removePlayer: act(source, 'removePlayer', 'uid'),
+    setSeeds: act(source, 'setSeeds', 'uids'),
+    generateBracket: act(source, 'generateBracket'),
+    start: act(source, 'start'),
+    pause: act(source, 'pause'),
+    resume: act(source, 'resume'),
+    cancel: act(source, 'cancel'),
+    assignSlot: act(source, 'assignSlot', 'matchId', 'slotNum', 'uid'),
+    swapPlayers: act(source, 'swapPlayers', 'uidA', 'uidB'),
+    reportMatch: act(source, 'reportMatch', 'matchId', 'winnerUid'),
+    revertMatch: act(source, 'revertMatch', 'matchId'),
+  }
+}
 const engine = await load('bracketEngine.ts')
 
 const details = { name: 'Cup', description: '', gameName: 'sfiii3nr1', maxParticipants: null, startDate: null, timezone: null }
