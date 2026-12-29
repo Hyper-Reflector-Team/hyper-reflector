@@ -19,7 +19,8 @@
       }
     ],
     "security": {
-     "csp": "default-src 'self' tauri: asset: ipc: http://ipc.localhost data: blob: http: https:; img-src 'self' asset: data: blob: https://www.gravatar.com https://secure.gravatar.com https://gravatar.com; media-src 'self' asset:; font-src 'self' asset: data:; connect-src 'self' ipc: http://ipc.localhost ws: wss: https: http:; style-src 'self' 'unsafe-inline' asset:; script-src 'self' 'unsafe-eval' 'unsafe-inline' asset:"
+      "csp": "default-src 'self' asset: data: blob:; img-src 'self' asset: data: blob: https://www.gravatar.com https://secure.gravatar.com https://gravatar.com; media-src 'self' asset:; font-src 'self' asset: data:; connect-src 'self' ipc: http://ipc.localhost https://server.hyper-reflector.com wss://server.hyper-reflector.com https://*.googleapis.com ws://127.0.0.1:* ws://localhost:*; style-src 'self' 'unsafe-inline' asset:; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'",
+      "devCsp": "default-src 'self' tauri: asset: ipc: http://ipc.localhost data: blob: http: https:; img-src 'self' asset: data: blob: https://www.gravatar.com https://secure.gravatar.com https://gravatar.com; media-src 'self' asset:; font-src 'self' asset: data:; connect-src 'self' ipc: http://ipc.localhost ws: wss: https: http:; style-src 'self' 'unsafe-inline' asset:; script-src 'self' 'unsafe-eval' 'unsafe-inline' asset:"
     }
   },
   "bundle": {

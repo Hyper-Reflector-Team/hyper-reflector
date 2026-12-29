@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Award,
   ArrowRight,
@@ -36,9 +36,8 @@ type LeaderboardEntry = {
 
 type LeaderboardState = {
   entries: LeaderboardEntry[];
-  cursor: number | null;
+  cursor: string | null;
   loading: boolean;
-  initialized: boolean;
 };
 
 type LeaderboardMap = { elo: LeaderboardState; wins: LeaderboardState };
@@ -47,7 +46,6 @@ const INIT_BOARD: LeaderboardState = {
   entries: [],
   cursor: null,
   loading: false,
-  initialized: false,
 };
 
 // ── Avatar chip ────────────────────────────────────────────────────────────────
@@ -204,75 +202,45 @@ export function ProfilesPage({
     return () => clearTimeout(timeoutId);
   }, [trimmed, performSearch]);
 
+  const countryFor = ({ type, code }: RegionFilter) =>
+    (type === "mine" ? currentUser?.countryCode : type === "other" ? code : null) || null;
+  const boardCountries = { elo: countryFor(regionFilters.elo), wins: countryFor(regionFilters.wins) };
+  const latestRequest = useRef({ elo: 0, wins: 0 });
+
   const fetchBoard = useCallback(
-    async (kind: "elo" | "wins", reset: boolean, cursor: number | null) => {
+    async (kind: "elo" | "wins", country: string | null, cursor: string | null) => {
       if (!auth.currentUser) return;
+      const request = ++latestRequest.current[kind];
       setBoards((prev) => ({
         ...prev,
-        [kind]: {
-          ...prev[kind],
-          loading: true,
-          initialized: true,
-          ...(reset ? { entries: [], cursor: null } : {}),
-        },
+        [kind]: cursor ? { ...prev[kind], loading: true } : { ...INIT_BOARD, loading: true },
       }));
-      try {
-        const res = await api.getLeaderboard(auth, {
-          sortBy: kind === "elo" ? "elo" : "wins",
-          cursor: reset ? null : cursor,
-        });
-        const entries = (res?.entries ?? []) as LeaderboardEntry[];
-        setBoards((prev) => ({
+      const res = await api.getLeaderboard(auth, { sortBy: kind, country, cursor });
+      // The filter may have changed while this was loading.
+      if (request !== latestRequest.current[kind]) return;
+      const loaded = (res?.entries ?? []) as LeaderboardEntry[];
+      setBoards((prev) => {
+        const known = new Set(prev[kind].entries.map((entry) => entry.user.uid));
+        return {
           ...prev,
           [kind]: {
-            entries: reset ? entries : [...prev[kind].entries, ...entries],
+            entries: [...prev[kind].entries, ...loaded.filter((entry) => !known.has(entry.user.uid))],
             cursor: res?.nextCursor ?? null,
             loading: false,
-            initialized: true,
           },
-        }));
-      } catch {
-        setBoards((prev) => ({
-          ...prev,
-          [kind]: { ...prev[kind], loading: false, initialized: true },
-        }));
-      }
+        };
+      });
     },
     [],
   );
 
   useEffect(() => {
-    if (!currentUser?.uid) return;
-    if (!boards.elo.initialized) void fetchBoard("elo", true, null);
-    if (!boards.wins.initialized) void fetchBoard("wins", true, null);
-  }, [
-    currentUser?.uid,
-    boards.elo.initialized,
-    boards.wins.initialized,
-    fetchBoard,
-  ]);
-
-  const matchesRegionFilter = useCallback(
-    (entry: LeaderboardEntry, filter: RegionFilter): boolean => {
-      if (filter.type === "all") return true;
-      if (filter.type === "mine") return entry.user.countryCode === currentUser?.countryCode;
-      if (filter.type === "other" && filter.code)
-        return entry.user.countryCode?.toUpperCase() === filter.code.toUpperCase();
-      return true;
-    },
-    [currentUser?.countryCode],
-  );
+    if (currentUser?.uid) void fetchBoard("elo", boardCountries.elo, null);
+  }, [currentUser?.uid, boardCountries.elo, fetchBoard]);
 
   useEffect(() => {
-    const check = (kind: "elo" | "wins") => {
-      const board = boards[kind];
-      if (!board.initialized || board.loading || !board.cursor) return;
-      const visible = board.entries.filter((e) => matchesRegionFilter(e, regionFilters[kind])).length;
-      if (visible < 10) void fetchBoard(kind, false, board.cursor);
-    };
-    check("elo");
-    check("wins");
-  }, [boards, regionFilters, matchesRegionFilter, fetchBoard]);
+    if (currentUser?.uid) void fetchBoard("wins", boardCountries.wins, null);
+  }, [currentUser?.uid, boardCountries.wins, fetchBoard]);
 
   if (!currentUser) {
     return (
@@ -295,8 +263,6 @@ export function ProfilesPage({
 
     const setFilter = (type: "all" | "mine" | "other", code: string | null = null) =>
       setRegionFilters((prev) => ({ ...prev, [kind]: { type, code } }));
-
-    const visibleEntries = board.entries.filter((e) => matchesRegionFilter(e, filter));
 
     const filterBtn = (type: "all" | "mine" | "other", label: string) => (
       <button
@@ -341,7 +307,7 @@ export function ProfilesPage({
               </p>
             </div>
             <button
-              onClick={() => void fetchBoard(kind, true, null)}
+              onClick={() => void fetchBoard(kind, boardCountries[kind], null)}
               className="flex items-center gap-1 text-xs px-2 py-1 rounded border transition-colors"
               style={{
                 borderColor: "var(--v2-border)",
@@ -371,7 +337,7 @@ export function ProfilesPage({
           </div>
         </div>
         <div className="p-3 space-y-2">
-          {visibleEntries.length === 0 && !board.loading && (
+          {board.entries.length === 0 && !board.loading && (
             <p
               className="text-xs text-center py-4"
               style={{ color: "var(--v2-muted)" }}
@@ -390,7 +356,7 @@ export function ProfilesPage({
               />
             </div>
           )}
-          {visibleEntries.map((entry, i) => {
+          {board.entries.map((entry, i) => {
             const statLine =
               kind === "elo"
                 ? t("profilesPage.eloStatLine", { elo: entry.stats?.accountElo ?? "—" })
@@ -415,7 +381,7 @@ export function ProfilesPage({
           )}
           {board.entries.length > 0 && (
             <button
-              onClick={() => void fetchBoard(kind, false, board.cursor)}
+              onClick={() => void fetchBoard(kind, boardCountries[kind], board.cursor)}
               disabled={!board.cursor || board.loading}
               className="w-full text-xs py-2 rounded border transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               style={{

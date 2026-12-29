@@ -1,6 +1,6 @@
 // WARNING this is likely to be deprecated and removed at some point as it's not necessary long term
 // I did not write this, this is a port by chatGPT of the our original node proxy
-use crate::{resolve_emulator_path, resolve_lua_args};
+use crate::{approved_programs::ensure_approved, resolve_emulator_path, resolve_lua_args};
 use anyhow::anyhow;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -791,6 +791,7 @@ pub async fn start_proxy(
 ) -> Result<String, String> {
     let mut args = args;
     let resolved_path = resolve_emulator_path(&app, &args.emulator_path)?;
+    ensure_approved(&app, &resolved_path)?;
     args.emulator_path = resolved_path.to_string_lossy().to_string();
 
     let existing = state.inner.lock().await.take();

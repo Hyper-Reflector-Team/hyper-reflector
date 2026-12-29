@@ -7,6 +7,7 @@
 //! terminal otherwise loses every useful diagnostic), speak the front door's raw TCP
 //! protocol, and read the recorded files back off disk.
 
+use crate::{approved_programs::ensure_approved, path_guard::refuse_network_path};
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
@@ -77,6 +78,7 @@ fn resolve_appliance_command(raw: &str) -> Result<(PathBuf, Vec<String>), String
     if trimmed.is_empty() {
         return Err("Replay appliance path is empty.".into());
     }
+    refuse_network_path(trimmed)?;
 
     let provided = PathBuf::from(trimmed);
     let candidate = if provided.is_dir() {
@@ -176,7 +178,9 @@ pub async fn start_replay_appliance(
         .as_deref()
         .map(PathBuf::from)
         .unwrap_or_else(|| program.clone());
+    ensure_approved(&app, &anchor)?;
     let cwd = working_dir_for(&anchor, working_dir.as_deref());
+    refuse_network_path(&cwd.to_string_lossy())?;
 
     if !cwd.exists() {
         return Err(format!(
@@ -442,12 +446,14 @@ pub async fn watch_replay(
     rom: String,
     replay_path: String,
 ) -> Result<(), String> {
+    refuse_network_path(&replay_path)?;
     let replay = PathBuf::from(replay_path.trim());
     if !replay.exists() {
         return Err(format!("Replay file not found at {}.", replay.display()));
     }
 
     let resolved = crate::resolve_emulator_path(&app, &exe_path)?;
+    ensure_approved(&app, &resolved)?;
     let cwd = resolved
         .parent()
         .map(|parent| parent.to_path_buf())
@@ -498,6 +504,7 @@ pub fn resolve_replay_data_dir(
 /// this into an arbitrary delete.
 #[tauri::command]
 pub fn delete_replay_file(path: String) -> Result<(), String> {
+    refuse_network_path(&path)?;
     let target = PathBuf::from(path.trim());
 
     let is_replay = target
@@ -526,6 +533,7 @@ pub struct ReplayFileInfo {
 
 #[tauri::command]
 pub fn list_replay_files(dir: String) -> Result<Vec<ReplayFileInfo>, String> {
+    refuse_network_path(&dir)?;
     let path = PathBuf::from(dir.trim());
     if !path.exists() {
         return Ok(Vec::new());

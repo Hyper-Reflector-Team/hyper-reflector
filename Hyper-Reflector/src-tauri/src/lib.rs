@@ -11,6 +11,9 @@ use tauri::{AppHandle, Emitter, EventTarget, Manager, State};
 use tauri_plugin_shell::ShellExt;
 use walkdir::WalkDir;
 
+mod approved_programs;
+mod path_guard;
+use approved_programs::ensure_approved;
 mod proxy;
 use proxy::{kill_emulator_only, start_proxy, stop_proxy, ProxyManager};
 mod palette;
@@ -47,11 +50,6 @@ struct AudioState {
     sink: Mutex<Option<Arc<rodio::Sink>>>,
 }
 
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
-}
-
 // small helpers so we never fight the borrow checker again
 fn take_sink(app: &tauri::AppHandle) -> Option<Arc<rodio::Sink>> {
     let audio = app.state::<AudioState>();
@@ -70,6 +68,7 @@ fn resolve_path_common(app: &AppHandle, raw: &str, empty_msg: &str) -> Result<Pa
     if trimmed.is_empty() {
         return Err(empty_msg.to_string());
     }
+    path_guard::refuse_network_path(trimmed)?;
 
     let mut candidates: Vec<PathBuf> = Vec::new();
     let provided = PathBuf::from(trimmed);
@@ -233,11 +232,14 @@ pub(crate) fn write_hyper_settings(args: &[String], music_volume: u8) {
 }
 
 #[tauri::command]
-fn write_hyper_settings_cmd(lua_path: String, music_volume: u8) {
+fn write_hyper_settings_cmd(lua_path: String, music_volume: u8) -> Result<(), String> {
+    path_guard::refuse_network_path(&lua_path)?;
     write_hyper_settings_to_path(&lua_path, music_volume);
+    Ok(())
 }
 
 pub(crate) fn resolve_lua_args(app: &AppHandle, args: &mut Vec<String>) -> Result<(), String> {
+    path_guard::refuse_network_args(args)?;
     let mut idx = 0;
     while idx < args.len() {
         if args[idx].eq_ignore_ascii_case("--lua") {
@@ -418,7 +420,7 @@ fn find_existing_portable_files_dir(app: &AppHandle) -> Option<PathBuf> {
     None
 }
 
-fn ensure_writable_files_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn ensure_writable_files_dir(app: &AppHandle) -> Result<PathBuf, String> {
     if let Some(portable_dir) = find_existing_portable_files_dir(app) {
         return Ok(portable_dir);
     }
@@ -556,6 +558,7 @@ async fn start_training_mode(
         // need to set up sidecar code later
         let path = exe_path.ok_or("exe_path required when use_sidecar=false")?;
         let resolved = resolve_emulator_path(&app, &path)?;
+        ensure_approved(&app, &resolved)?;
         app.shell().command(resolved)
     };
     resolve_lua_args(&app, &mut args)?;
@@ -621,6 +624,7 @@ async fn launch_emulator(
     println!("{:?}", args);
     let proc_arc = proc.inner().clone();
     let resolved = resolve_emulator_path(&app, &exe_path)?;
+    ensure_approved(&app, &resolved)?;
     resolve_lua_args(&app, &mut args)?;
     write_hyper_settings(&args, music_volume.unwrap_or(127));
     let command = app.shell().command(resolved).args(args);
@@ -670,23 +674,6 @@ async fn kill_mock_emulators(proc: State<'_, Arc<Mutex<ProcState>>>) -> Result<(
     Ok(())
 }
 
-//Just for testing
-#[tauri::command]
-async fn run_custom_process() -> Result<String, String> {
-    #[cfg(target_os = "windows")]
-    let args = ["-n", "1", "example.com"];
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
-    let args = ["-c", "1", "example.com"];
-
-    let output = std::process::Command::new("ping")
-        .args(args)
-        .output()
-        .map_err(|e| e.to_string())?;
-
-    println!("Hello, world!");
-    Ok(String::from_utf8_lossy(&output.stdout).to_string())
-}
-
 /// Convert an indexed PNG sprite sheet into a costume JSON file.
 ///
 /// Parameters (all optional except `png_path`):
@@ -706,6 +693,7 @@ fn extract_palette_to_json(
     offset: Option<usize>,
     replicate: Option<bool>,
 ) -> Result<palette::ExtractResult, String> {
+    path_guard::refuse_network_path(&png_path)?;
     let slots = slots.unwrap_or_else(|| vec![0, 6]);
     let count = count.unwrap_or(64);
     let offset = offset.unwrap_or(0);
@@ -728,10 +716,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             play_sound,
             stop_sound,
-            greet,
             start_training_mode,
             launch_emulator,
-            run_custom_process,
             start_proxy,
             stop_proxy,
             kill_mock_emulators,
@@ -762,6 +748,9 @@ fn resolve_files_path(app: &AppHandle, relative: &str) -> Result<PathBuf, String
     } else {
         base.join(candidate)
     };
+    if !path_guard::is_editable_text_file(&full) {
+        return Err("This file is not available to the app.".into());
+    }
     Ok(full)
 }
 

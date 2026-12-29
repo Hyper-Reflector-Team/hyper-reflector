@@ -694,10 +694,10 @@ function getPlayerTournamentHistory(auth, uid: string, limit = 10, cursor: strin
 
 async function getLeaderboard(
     auth,
-    options: { sortBy?: 'elo' | 'wins'; cursor?: number | null; limit?: number } = {}
+    options: { sortBy?: 'elo' | 'wins'; cursor?: string | null; country?: string | null; limit?: number } = {}
 ) {
     if (!checkCurrentAuthState(auth)) return
-    const { sortBy = 'elo', cursor = null, limit = 25 } = options
+    const { sortBy = 'elo', cursor = null, country = null, limit = 25 } = options
     const idToken = await auth.currentUser.getIdToken().then((res) => res)
     try {
         const response = await fetch(`${API_URL}/get-leaderboard`, {
@@ -709,6 +709,7 @@ async function getLeaderboard(
                 idToken: idToken || 'not real',
                 sortBy,
                 cursor,
+                country,
                 limit,
             }),
         })
