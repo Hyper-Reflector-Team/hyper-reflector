@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import { X, Users, Lock, Plus, Check } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { V2Lobby } from '../types'
-import { GAMES, DEFAULT_GAME_ROM, getGameName } from '../games'
+import { DEFAULT_GAME_ROM, getGameName } from '../games'
+import { GameSelect } from './GameSelect'
 import { validateName } from '../utils/validation'
 
 type LobbySelectorProps = {
@@ -297,29 +298,7 @@ export function LobbySelector({
               </div>
 
               {/* Game selector */}
-              <div>
-                <label className="block text-xs mb-1" style={{ color: 'var(--v2-muted)' }}>
-                  {t('lobbySelector.game')}
-                </label>
-                <select
-                  value={newGame}
-                  onChange={e => setNewGame(e.target.value)}
-                  className="w-full text-xs px-2.5 py-1.5 rounded border outline-none"
-                  style={{
-                    background: 'var(--v2-hover)',
-                    borderColor: 'var(--v2-border)',
-                    color: 'var(--v2-text)',
-                  }}
-                  onFocus={e => (e.currentTarget.style.borderColor = 'var(--v2-accent)')}
-                  onBlur={e => (e.currentTarget.style.borderColor = 'var(--v2-border)')}
-                >
-                  {GAMES.map(g => (
-                    <option key={g.rom} value={g.rom} style={{ background: 'var(--v2-surface)' }}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <GameSelect label={t('lobbySelector.game')} value={newGame} onChange={setNewGame} />
 
               <div className="flex items-center justify-end gap-4">
                 <div className="flex gap-2">

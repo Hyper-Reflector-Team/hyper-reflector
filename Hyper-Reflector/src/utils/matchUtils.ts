@@ -49,20 +49,19 @@ export const buildCondensedMatchPayload = (source: Record<string, unknown>) => {
     const explicitP1Win = coerceBooleanFlag(unwrapScalar(source['p1-win']))
     const explicitP2Win = coerceBooleanFlag(unwrapScalar(source['p2-win']))
 
-    let resolvedWinner: 'player1' | 'player2'
-    if (explicitP1Win === true) {
-        resolvedWinner = 'player1'
-    } else if (explicitP2Win === true) {
-        resolvedWinner = 'player2'
-    } else {
-        const fallbackWinner =
-            coerceString(unwrapScalar(source['winner'])) ||
-            (coerceBooleanFlag(unwrapScalar(source['p1-win'])) ? 'player1' : 'player2')
-        resolvedWinner = fallbackWinner === 'player2' ? 'player2' : 'player1'
-    }
+    const explicitWinner =
+        explicitP1Win === true && explicitP2Win !== true
+            ? 'player1'
+            : explicitP2Win === true && explicitP1Win !== true
+              ? 'player2'
+              : undefined
+    const reportedWinner = coerceString(unwrapScalar(source['winner']))
+    const fallbackWinner =
+        !explicitP1Win && !explicitP2Win && (reportedWinner === 'player1' || reportedWinner === 'player2')
+            ? reportedWinner
+            : undefined
+    const winner = explicitWinner ?? fallbackWinner
 
-    const p1WinFinal = resolvedWinner === 'player1'
-    const p2WinFinal = !p1WinFinal
     const safeNumber = (v: unknown) => coerceNumber(unwrapScalar(v)) ?? 0
 
     const p1MatchWins = coerceNumber(unwrapScalar(source['p1-match-wins']))
@@ -71,9 +70,9 @@ export const buildCondensedMatchPayload = (source: Record<string, unknown>) => {
     return {
         matchUuid,
         createdAt,
-        winner: resolvedWinner,
-        'p1-win': p1WinFinal,
-        'p2-win': p2WinFinal,
+        winner,
+        'p1-win': winner === 'player1',
+        'p2-win': winner === 'player2',
         ...(p1MatchWins !== undefined ? { 'p1-match-wins': p1MatchWins } : {}),
         ...(p2MatchWins !== undefined ? { 'p2-match-wins': p2MatchWins } : {}),
         'player1-char': safeNumber(source['player1-char']),

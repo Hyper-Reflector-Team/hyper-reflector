@@ -2,11 +2,13 @@ import { invoke } from '@tauri-apps/api/core'
 // @ts-ignore
 import keys from '../private/keys'
 import { useSettingsStore, useUserStore } from '../state/store'
-import { resolveMatchLuaPath } from '../utils/pathSettings'
-import { DEFAULT_GAME_ROM } from '../games'
+import { ensureDefaultEmulatorPath, resolveMatchLuaPath } from '../utils/pathSettings'
+import { DEFAULT_GAME_ROM, GAMES } from '../games'
 
 type ProxyMatchArgs = {
+    player: { uid: string; name: string }
     matchId: string
+    ticket: string
     playerSlot: 0 | 1
     opponentUid: string
     serverHost?: string
@@ -49,30 +51,33 @@ export function isMockUserId(uid?: string | null): boolean {
     return uid.startsWith('mock-')
 }
 
+// Lab test matches run the same tracking script as real ones, so their stats must not be uploaded.
+let labTestMatchActive = false
+
+export function isLabTestMatchActive(): boolean {
+    return labTestMatchActive
+}
+
 export async function startProxyMatch({
+    player,
     matchId,
+    ticket,
     playerSlot,
     opponentUid,
     serverHost,
     serverPort,
     gameName,
 }: ProxyMatchArgs): Promise<void> {
+    labTestMatchActive = false
+    if (!useSettingsStore.getState().emulatorPath?.trim()) await ensureDefaultEmulatorPath()
     const { emulatorPath, ggpoDelay, trainingPath, labMusicMuted } = useSettingsStore.getState()
-    const { globalUser } = useUserStore.getState()
-
-    if (!globalUser?.uid) {
-        console.error('[v2] startProxyMatch: no logged in user')
-        return
-    }
-
-    if (!emulatorPath || !emulatorPath.trim().length) {
-        console.error('[v2] startProxyMatch: emulator path not set')
-        return
-    }
+    if (!emulatorPath?.trim()) throw new Error('emulator path not set')
 
     const resolvedServerHost = serverHost || keys.COTURN_IP
     const parsedServerPort = Number(serverPort ?? keys.PUNCH_PORT ?? 33334)
     const romName = typeof gameName === 'string' && gameName.trim().length ? gameName.trim() : DEFAULT_GAME_ROM
+    // The game can be chosen by the opponent, so never pass on one we don't know.
+    if (!GAMES.some((game) => game.rom === romName)) throw new Error(`unknown game ${romName}`)
     const playerIndex = (playerSlot + 1) as 1 | 2
     const delayValue = Number.parseInt(ggpoDelay || '0', 10) || 0
 
@@ -85,7 +90,7 @@ export async function startProxyMatch({
         playerIndex,
         localPort: 7000,
         remotePort: 7001,
-        playerName: globalUser.userName || globalUser.userEmail || 'Player',
+        playerName: player.name,
         delay: delayValue,
         luaPath: matchLuaPath,
         rom: romName,
@@ -102,7 +107,8 @@ export async function startProxyMatch({
     await invoke('start_proxy', {
         args: {
             match_id: matchId,
-            my_uid: globalUser.uid,
+            ticket,
+            my_uid: player.uid,
             peer_uid: opponentUid,
             server_host: resolvedServerHost,
             server_port: parsedServerPort,
@@ -112,7 +118,7 @@ export async function startProxyMatch({
             emulator_args: emulatorArgs,
             player: playerIndex,
             delay: delayValue,
-            user_name: globalUser.userName || globalUser.userEmail || 'Player',
+            user_name: player.name,
             game_name: romName,
             net_delay: 'off',
         },
@@ -125,6 +131,7 @@ export async function startMockMatch({
     gameName,
     playerSlot,
 }: MockMatchArgs): Promise<void> {
+    labTestMatchActive = false
     const { emulatorPath, ggpoDelay, trainingPath, labMusicMuted } = useSettingsStore.getState()
     const { globalUser } = useUserStore.getState()
 
@@ -198,6 +205,7 @@ export async function startMockSpectateMatch({ gameName }: MockSpectateMatchArgs
     const romName = typeof gameName === 'string' && gameName.trim().length ? gameName.trim() : DEFAULT_GAME_ROM
     const delay = Number.parseInt(ggpoDelay || '0', 10) || 0
     const matchId = `mock-spectate-${Date.now()}`
+    labTestMatchActive = true
     const relay: SpectateRelayInfo = {
         relayHost: keys.SPECTATE_RELAY_HOST || keys.COTURN_IP,
         relayUdpPort: Number(keys.SPECTATE_RELAY_UDP_PORT ?? 33335),
@@ -295,6 +303,7 @@ export async function startMockReplayMatch({
     const romName = typeof gameName === 'string' && gameName.trim().length ? gameName.trim() : DEFAULT_GAME_ROM
     const delay = Number.parseInt(ggpoDelay || '0', 10) || 0
     const matchId = `mock-replay-${Date.now()}`
+    labTestMatchActive = true
     const replay: ReplayApplianceInfo = { host, udpPort, sessionId }
 
     const matchLuaPath = romName === DEFAULT_GAME_ROM

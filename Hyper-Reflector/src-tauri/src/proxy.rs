@@ -27,12 +27,8 @@ pub struct PeerEndpoint {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PunchMessage {
-    pub uid: String,
-    #[serde(rename = "peerUid")]
-    pub peer_uid: String,
+    pub ticket: String,
     pub kill: bool,
-    #[serde(rename = "matchId", skip_serializing_if = "Option::is_none")]
-    pub match_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -74,6 +70,7 @@ pub struct FlatPeerEnvelope {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StartArgs {
+    pub ticket: String,
     pub my_uid: String,
     pub peer_uid: String,
     pub server_host: String,
@@ -97,7 +94,6 @@ pub struct ProxyRuntime {
     // Punch socket bound to emulator_game_port — released before emulator starts.
     punch_sock: Mutex<Option<Arc<UdpSocket>>>,
     opponent: Arc<Mutex<Option<SocketAddr>>>,
-    punch_match_id: Arc<Mutex<Option<String>>>,
     child: Mutex<Option<tokio::process::Child>>,
     reader_task: Mutex<Option<JoinHandle<()>>>,
     stop_notify: Arc<Notify>,
@@ -117,7 +113,6 @@ impl ProxyRuntime {
         Ok(Arc::new(Self {
             punch_sock: Mutex::new(Some(Arc::new(sock))),
             opponent: Arc::new(Mutex::new(None)),
-            punch_match_id: Arc::new(Mutex::new(None)),
             child: Mutex::new(None),
             reader_task: Mutex::new(None),
             stop_notify: Arc::new(Notify::new()),
@@ -221,8 +216,14 @@ impl ProxyRuntime {
         tokio::spawn(async move {
             let mut waited = 0u64;
             loop {
-                if this.opponent.lock().await.is_some() {
+                if this.opponent.lock().await.is_some() || this.get_sock().await.is_none() {
                     break;
+                }
+                // Requests and answers are UDP and can get lost, so keep asking.
+                if waited > 0 && waited < 15 {
+                    if let Err(err) = this.send_to_server(false).await {
+                        this.proxy_log(format!("Failed to repeat holepunch request: {err}"));
+                    }
                 }
                 if waited >= 15 {
                     let _ = this.app.emit_to(
@@ -252,12 +253,9 @@ impl ProxyRuntime {
             Some(s) => s,
             None => return Ok(()), // socket already released after handshake
         };
-        let punch_match_id = self.punch_match_id.lock().await.clone();
         let msg = serde_json::to_vec(&PunchMessage {
-            uid: self.args.my_uid.clone(),
-            peer_uid: self.args.peer_uid.clone(),
+            ticket: self.args.ticket.clone(),
             kill,
-            match_id: punch_match_id,
         })?;
         let server_addr: SocketAddr =
             format!("{}:{}", self.args.server_host, self.args.server_port).parse()?;
@@ -283,8 +281,8 @@ impl ProxyRuntime {
         }
 
         if let Ok(env) = serde_json::from_slice::<OpponentEnvelope>(slice) {
-            if let Some(mid) = env.match_id {
-                *self.punch_match_id.lock().await = Some(mid);
+            if !self.is_current_match(&env.match_id) {
+                return true;
             }
             if let Some(addr) = Self::parse_addr(&env.peer.address, env.peer.port) {
                 self.register_peer_addr(addr).await;
@@ -298,8 +296,8 @@ impl ProxyRuntime {
         }
 
         if let Ok(env) = serde_json::from_slice::<FlatPeerEnvelope>(slice) {
-            if let Some(mid) = env.match_id {
-                *self.punch_match_id.lock().await = Some(mid);
+            if !self.is_current_match(&env.match_id) {
+                return true;
             }
             if let (Some(address), Some(port)) = (env.address.as_deref(), env.port) {
                 if let Some(addr) = Self::parse_addr(address, port) {
@@ -318,6 +316,14 @@ impl ProxyRuntime {
         }
 
         false
+    }
+
+    // Late packets from a previous match can still arrive, since every match uses the same port.
+    fn is_current_match(&self, match_id: &Option<String>) -> bool {
+        match (&self.args.match_id, match_id) {
+            (Some(current), Some(received)) => current == received,
+            _ => true,
+        }
     }
 
     async fn register_peer_addr(self: &Arc<Self>, addr: SocketAddr) {
@@ -544,11 +550,8 @@ impl ProxyRuntime {
         opponent_uid: Option<String>,
         match_id: Option<String>,
     ) {
-        let punch_match_id = self.punch_match_id.lock().await.clone();
-        if let (Some(expected), Some(received)) = (punch_match_id, match_id.clone()) {
-            if expected != received {
-                return;
-            }
+        if !self.is_current_match(&match_id) {
+            return;
         }
 
         if let Some(ref uid) = opponent_uid {

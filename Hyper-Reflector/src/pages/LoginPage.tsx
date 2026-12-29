@@ -5,9 +5,10 @@ import type { FirebaseError } from 'firebase/app'
 
 type LoginPageProps = {
   onSignup?: () => void
+  onPlayAsGuest?: () => void
 }
 
-export function LoginPage({ onSignup }: LoginPageProps = {}) {
+export function LoginPage({ onSignup, onPlayAsGuest }: LoginPageProps = {}) {
   const { t } = useTranslation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -112,6 +113,17 @@ export function LoginPage({ onSignup }: LoginPageProps = {}) {
             {loading ? t('loginPage.signingIn') : t('loginPage.signIn')}
           </button>
         </form>
+
+        {onPlayAsGuest && (
+          <button
+            type="button"
+            className="mt-3 w-full rounded border py-2 text-sm font-medium transition-opacity hover:opacity-80"
+            style={{ borderColor: 'var(--v2-border)', color: 'var(--v2-text)' }}
+            onClick={onPlayAsGuest}
+          >
+            {t('codeMatch.title')}
+          </button>
+        )}
 
         <div className="mt-5 pt-4 border-t flex items-center justify-between" style={{ borderColor: 'var(--v2-border)' }}>
           {onSignup && (

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@tauri-apps/api/core'
 import { useSettingsStore } from '../state/store'
 // @ts-ignore
@@ -12,7 +11,7 @@ import {
   declineCall as webrtcDeclineCall,
   closeConnectionWithUser,
 } from '../webRTC/WebPeer'
-import { isMockUserId, startMockMatch, startMockSpectateMatch, startProxyMatch } from '../match'
+import { isLabTestMatchActive, isMockUserId, startMockMatch, startMockSpectateMatch, startProxyMatch } from '../match'
 import api from '../external-api/requests'
 import { auth } from '../utils/firebase'
 import { isTauriEnv } from '../utils/pathSettings'
@@ -22,8 +21,9 @@ import {
   readMatchStatsFile,
   clearMatchStatsFile,
 } from '../utils/matchFiles'
-import { parseMatchData } from '../utils/matchParser'
-import { buildCondensedMatchPayload } from '../utils/matchUtils'
+import { onMatchEnd, parseMatchStart } from '../match/matchStart'
+import { useCodeMatch } from './useCodeMatch'
+import { createMatchReport, currentMatchReport, recordGame, type MatchReport } from '../match/matchReport'
 import { peerLatencyManager } from '../webRTC/peerLatencyManager'
 
 
@@ -218,6 +218,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
   const [reconnectTick, setReconnectTick] = useState(0)
   const reconnectAttemptRef = useRef(0)
   const reconnectStartRef = useRef<number | null>(null)
+  const joinRefusalsRef = useRef(0)
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const intentionalCloseRef = useRef(false)
   const MAX_RECONNECT_MS = 5 * 60 * 1000
@@ -231,7 +232,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
   const isHandshakeInProgressRef = useRef(false)
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null)
   const opponentUidRef = useRef<string | null>(null)
-  const lastMatchOpponentUidRef = useRef<string | null>(null)
   const pendingOffersRef = useRef(new Map<string, { from: string; offer: RTCSessionDescriptionInit }>())
   const pendingByUserRef = useRef(new Map<string, string>())
   const pendingCandidatesRef = useRef(new Map<string, RTCIceCandidateInit[]>())
@@ -240,12 +240,17 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
   const rankQueuePendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const rankQueueGameNameRef = useRef<string>('sfiii3nr1')
 
+  const sendOnSocket = useCallback((payload: unknown): boolean => {
+    if (socketRef.current?.readyState !== WebSocket.OPEN) return false
+    socketRef.current.send(JSON.stringify(payload))
+    return true
+  }, [])
+  const codeMatch = useCodeMatch(sendOnSocket)
+  const { handleCodeMessage, resetCode, connectionLost } = codeMatch
+
   // Match tracking for hyper_track_match file polling
   const activeMatchIdRef = useRef<string | null>(null)
-  const casualSessionRef = useRef(new Map<string, string>())
-  const localPlayerSlotRef = useRef<0 | 1>(0)
-  const lastMatchUuidRef = useRef<string | null>(null)
-  const matchUploadPendingRef = useRef(false)
+  const matchReportRef = useRef<MatchReport | null>(null)
   const wasRankedMatchRef = useRef(false)
 
   // Keep refs in sync
@@ -332,11 +337,29 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     setActiveLobbyId(id)
   }, [])
 
+  const sendRankQueueJoin = useCallback((): void => {
+    const socket = socketRef.current
+    const currentUser = userRef.current
+    if (socket?.readyState !== WebSocket.OPEN || !currentUser?.uid) return
+    try {
+      socket.send(JSON.stringify({
+        type: 'updateSocketState',
+        data: {
+          uid: currentUser.uid,
+          lobbyId: activeLobbyIdRef.current,
+          stateToUpdate: { key: 'isRankQueued', value: true },
+          rankQueueGameName: rankQueueGameNameRef.current,
+        },
+      }))
+    } catch {}
+  }, [])
+
   const setIsInMatchBoth = useCallback((val: boolean, opponentUid?: string) => {
     isInMatchRef.current = val
     setIsInMatch(val)
 
     if (!val) {
+      if (matchReportRef.current) matchReportRef.current.endedAt ??= Date.now()
       const socket = socketRef.current
       const currentUser = userRef.current
       if (wasRankedMatchRef.current) {
@@ -344,19 +367,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
         wasRankedMatchRef.current = false
         isRankQueuedRef.current = true
         setIsRankQueued(true)
-        if (socket?.readyState === WebSocket.OPEN && currentUser?.uid) {
-          try {
-            socket.send(JSON.stringify({
-              type: 'updateSocketState',
-              data: {
-                uid: currentUser.uid,
-                lobbyId: activeLobbyIdRef.current,
-                stateToUpdate: { key: 'isRankQueued', value: true },
-                rankQueueGameName: rankQueueGameNameRef.current,
-              },
-            }))
-          } catch {}
-        }
+        sendRankQueueJoin()
       } else if (isRankQueuedRef.current) {
         // Challenge match ended while rank-queued — clear the queue
         isRankQueuedRef.current = false
@@ -506,10 +517,21 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
 
     peerLatencyManager.attachSocket(socket)
 
-    socket.onopen = () => {
-      // Successful connection — clear reconnect state
-      reconnectAttemptRef.current = 0
-      reconnectStartRef.current = null
+    const loginToken = auth.currentUser
+      ?.getIdToken(joinRefusalsRef.current > 0)
+      .catch((err) => {
+        console.error('[v2] Could not get a login token:', err)
+        return null
+      })
+
+    socket.onopen = async () => {
+      const idToken = await loginToken
+      if (socketRef.current !== socket || socket.readyState !== WebSocket.OPEN) return
+      if (!idToken) {
+        socket.close()
+        return
+      }
+
       if (reconnectTimerRef.current) {
         clearTimeout(reconnectTimerRef.current)
         reconnectTimerRef.current = null
@@ -549,7 +571,8 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       const primaryLobby = subscribedLobbyIdsRef.current[0] ?? DEFAULT_LOBBY_ID
       socket.send(JSON.stringify({
         type: 'join',
-        user: { ...userRef.current, lobbyId: primaryLobby },
+        idToken,
+        user: { lobbyId: primaryLobby, lastKnownPings: userRef.current?.lastKnownPings ?? [] },
         pass: lobbyPasswordsRef.current[primaryLobby] ?? '',
       }))
       // Re-subscribe to any additional saved lobbies
@@ -559,15 +582,24 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
             type: 'subscribeLobby',
             lobbyId,
             pass: lobbyPasswordsRef.current[lobbyId] ?? '',
-            user: { ...userRef.current, lobbyId },
           }))
         } catch {}
+      }
+
+      // The server drops ranked queue entries and unconfirmed matches with the old connection
+      clearRankQueuePending()
+      if (!isInMatchRef.current) {
+        wasRankedMatchRef.current = false
+        if (isRankQueuedRef.current) sendRankQueueJoin()
       }
     }
 
     socket.onerror = () => setStatus('error')
     socket.onclose = () => {
-      if (socketRef.current === socket) socketRef.current = null
+      if (socketRef.current === socket) {
+        socketRef.current = null
+        connectionLost()
+      }
       setStatus('disconnected')
 
       // Don't reconnect if the close was intentional (user logout / effect cleanup)
@@ -595,13 +627,24 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     socket.onmessage = async (event: MessageEvent) => {
       try {
         const payload = JSON.parse(event.data as string)
-        if (!payload?.type) return
+        if (!payload?.type || handleCodeMessage(payload)) return
 
         const myUid = userRef.current?.uid
 
         switch (payload.type) {
 
+          case 'join-refused':
+            joinRefusalsRef.current++
+            // The first refusal is retried with a fresh token before bothering the player
+            if (joinRefusalsRef.current === 2) {
+              addSystemMessage('Could not verify your login. Try signing out and back in.')
+            }
+            break
+
           case 'connected-users': {
+            reconnectAttemptRef.current = 0
+            reconnectStartRef.current = null
+            joinRefusalsRef.current = 0
             if (!Array.isArray(payload.users)) break
             const targetLobby =
               typeof payload.lobbyId === 'string' && payload.lobbyId.trim()
@@ -783,6 +826,12 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
           case 'rank-queue-cancelled':
             clearRankQueuePending()
             wasRankedMatchRef.current = false
+            if (payload.reason === 'profile-unavailable') {
+              isRankQueuedRef.current = false
+              setIsRankQueued(false)
+              addSystemMessage('Your profile has not loaded yet, so ranked is unavailable. Try again in a minute.')
+              break
+            }
             addSystemMessage(
               payload.type === 'rank-queue-cancelled' && payload.reason === 'opponent-declined'
                 ? 'Your opponent declined the ranked match.'
@@ -949,33 +998,33 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
 
           case 'match-start': {
             if (isInMatchRef.current) break
-            const matchId = typeof payload.matchId === 'string' ? payload.matchId : undefined
-            const opponentUid = typeof payload.opponentUid === 'string' ? payload.opponentUid : undefined
-            const rawSlot = payload.playerSlot !== undefined ? Number(payload.playerSlot) : undefined
-            if (!matchId || !opponentUid || rawSlot === undefined) break
-            const playerSlot: 0 | 1 = rawSlot === 0 ? 0 : 1
-            const serverHost = typeof payload.serverHost === 'string' && payload.serverHost ? payload.serverHost : undefined
-            const serverPort = payload.serverPort !== undefined ? Number(payload.serverPort) : undefined
-            const gameName = typeof payload.gameName === 'string' && payload.gameName ? payload.gameName : undefined
+            const start = parseMatchStart(payload)
+            const player = userRef.current
+            if (!start || !player) break
+            const { matchId, opponentUid, hasGuest } = start
+            resetCode()
             // Clear any pending ranked match popup now that the match is starting
             clearRankQueuePending()
             isHandshakeInProgressRef.current = false
             activeMatchIdRef.current = matchId
-            localPlayerSlotRef.current = playerSlot
+            // Results need two accounts, so matches against guests are never uploaded.
+            matchReportRef.current = hasGuest ? null : createMatchReport(matchId, start.ticket, start.gameName)
             setIsInMatchBoth(true, opponentUid)
             try {
-              await startProxyMatch({ matchId, opponentUid, playerSlot, serverHost, serverPort, gameName })
+              await startProxyMatch({ ...start, player: { uid: player.uid, name: player.userName || 'Player' } })
             } catch (err) {
               console.error('[v2] Failed to start proxy match:', err)
               isHandshakeInProgressRef.current = false
+              sendOnSocket({ type: 'matchEnd', userUID: player.uid })
               setIsInMatchBoth(false)
             }
             sentMatchRequestRef.current.delete(opponentUid)
             break
           }
 
-          case 'match-force-close':
-          case 'matchEndedClose': {
+          case 'match-force-close': {
+            if (!isInMatchRef.current) break
+            if (payload.matchId && payload.matchId !== activeMatchIdRef.current) break
             setIsInMatchBoth(false)
             closePeerConnection()
             break
@@ -1024,7 +1073,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       if (socketRef.current === socket) socketRef.current = null
       peerLatencyManager.attachSocket(null)
     }
-  }, [user?.uid, reconnectTick, setLobbyUsersForId, addMessageToLobby, setActiveLobbyIdBoth, setIsInMatchBoth, closePeerConnection, addSystemMessage, updateChallengeMessage, clearRankQueuePending, resolveUserNameForUid])
+  }, [user?.uid, reconnectTick, setLobbyUsersForId, addMessageToLobby, setActiveLobbyIdBoth, setIsInMatchBoth, closePeerConnection, addSystemMessage, updateChallengeMessage, clearRankQueuePending, sendRankQueueJoin, resolveUserNameForUid])
 
   // ── Mock challenge interval (debug lobby only) ────────────────────────────
 
@@ -1113,27 +1162,21 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
   // ── Tauri emulator-exit listener ─────────────────────────────────────────
 
   useEffect(() => {
-    if (typeof (window as any).__TAURI_INTERNALS__ === 'undefined') return
-    let unlistenEnd: (() => void) | null = null
-    let unlistenEndUi: (() => void) | null = null
+    const handleEnd = (endedMatchId?: string) => {
+      if (!isInMatchRef.current) return
+      if (endedMatchId && endedMatchId !== activeMatchIdRef.current) return
 
-    const handleEnd = () => {
-      setIsInMatchBoth(false)
-      closePeerConnection()
       const socket = socketRef.current
       const uid = userRef.current?.uid
       if (socket?.readyState === WebSocket.OPEN && uid) {
         try { socket.send(JSON.stringify({ type: 'matchEnd', userUID: uid })) } catch {}
       }
+      // The server refuses to re-queue a player it still considers in a match, so matchEnd goes first.
+      setIsInMatchBoth(false)
+      closePeerConnection()
     }
 
-    listen('endMatch', handleEnd).then(fn => { unlistenEnd = fn }).catch(() => {})
-    listen('endMatchUI', handleEnd).then(fn => { unlistenEndUi = fn }).catch(() => {})
-
-    return () => {
-      unlistenEnd?.()
-      unlistenEndUi?.()
-    }
+    return onMatchEnd(handleEnd)
   }, [setIsInMatchBoth, closePeerConnection])
 
   // ── Public API ────────────────────────────────────────────────────────────────
@@ -1173,7 +1216,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
         type: 'sendMessage',
         message: text,
         messageId: `${currentUser.uid}-${Date.now()}`,
-        sender: { ...currentUser, lobbyId: activeLobbyIdRef.current },
+        sender: { lobbyId: activeLobbyIdRef.current },
       }))
       return true
     } catch { return false }
@@ -1193,7 +1236,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
         type: 'subscribeLobby',
         lobbyId,
         pass: pass ?? '',
-        user: { ...currentUser, lobbyId },
       }))
       if (pass) { lobbyPasswordsRef.current = { ...lobbyPasswordsRef.current, [lobbyId]: pass }; setLobbyPasswords(lobbyPasswordsRef.current) }
       return true
@@ -1232,7 +1274,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
         pass,
         isPrivate,
         gameName: gameName || undefined,
-        user: { ...currentUser, lobbyId },
       }))
       if (pass) { lobbyPasswordsRef.current = { ...lobbyPasswordsRef.current, [lobbyId]: pass }; setLobbyPasswords(lobbyPasswordsRef.current) }
       return true
@@ -1264,7 +1305,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       const mockUser = getMockUser(targetUid)
       const mockMatchId = `mock-${Date.now()}`
       activeMatchIdRef.current = mockMatchId
-      localPlayerSlotRef.current = 0
       setIsInMatchBoth(true, targetUid)
       try {
         await startMockMatch({ matchId: mockMatchId, opponentName: mockUser?.userName ?? 'Bot', gameName, playerSlot: 0 })
@@ -1277,10 +1317,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
 
     const socket = socketRef.current
     if (!socket || socket.readyState !== WebSocket.OPEN) return
-    const existingSessionId = casualSessionRef.current.get(targetUid)
-    const sessionId = existingSessionId || `casual-${targetUid}-${Date.now()}`
-    casualSessionRef.current.set(targetUid, sessionId)
-    activeMatchIdRef.current = sessionId
     closePeerConnection()
     sentMatchRequestRef.current.delete(targetUid)
     isHandshakeInProgressRef.current = true
@@ -1289,8 +1325,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       const peer = await initWebRTC(currentUser.uid, targetUid, socket)
       peerConnectionRef.current = peer
       opponentUidRef.current = targetUid
-      lastMatchOpponentUidRef.current = targetUid
-      localPlayerSlotRef.current = 0
       await startCall(peer, socket, targetUid, currentUser.uid, true, activeLobbyIdRef.current)
     } catch (err) {
       console.error('[v2] Failed to initiate challenge:', err)
@@ -1319,7 +1353,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       const gameName = lobbyListRef.current.find(l => l.name === activeLobbyIdRef.current)?.gameName ?? null
       console.log(gameName, 'on accept')
       activeMatchIdRef.current = messageId
-      localPlayerSlotRef.current = 1
       setIsInMatchBoth(true, from)
       try {
         await startMockMatch({ matchId: messageId, opponentName: mockUser?.userName ?? 'Bot', gameName, playerSlot: 1 })
@@ -1342,7 +1375,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
 
     declineAllPendingExcept(messageId)
     updateChallengeMessage(messageId, { challengeStatus: 'accepted', challengeResponder: currentUser.userName })
-    activeMatchIdRef.current = messageId
     isHandshakeInProgressRef.current = true
 
     if (isRankQueuedRef.current) {
@@ -1369,8 +1401,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       const peer = await initWebRTC(currentUser.uid, from, socket)
       peerConnectionRef.current = peer
       opponentUidRef.current = from
-      lastMatchOpponentUidRef.current = from
-      localPlayerSlotRef.current = 1
 
       await peer.setRemoteDescription(new RTCSessionDescription(offer))
 
@@ -1489,7 +1519,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       const gameName = lobbyListRef.current.find(l => l.name === activeLobbyIdRef.current)?.gameName ?? null
       wasRankedMatchRef.current = true
       activeMatchIdRef.current = matchId
-      localPlayerSlotRef.current = 0
       setIsInMatchBoth(true, MOCK_USER_1.uid)
       console.log(gameName, 'ranked accept')
       try {
@@ -1524,18 +1553,8 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
 
     isRankQueuedRef.current = true
     setIsRankQueued(true)
-    try {
-      socket.send(JSON.stringify({
-        type: 'updateSocketState',
-        data: {
-          uid: currentUser.uid,
-          lobbyId: activeLobbyIdRef.current,
-          stateToUpdate: { key: 'isRankQueued', value: true },
-          rankQueueGameName: rankQueueGameNameRef.current,
-        },
-      }))
-    } catch {}
-  }, [clearRankQueuePending])
+    sendRankQueueJoin()
+  }, [clearRankQueuePending, sendRankQueueJoin])
 
   const setAfk = useCallback((val: boolean): void => {
     const socket = socketRef.current
@@ -1571,14 +1590,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     setSubscribedLobbyIds(newOrder)
   }, [])
 
-  const pushProfileUpdate = useCallback((updatedUser: V2User): void => {
-    const socket = socketRef.current
-    if (!socket || socket.readyState !== WebSocket.OPEN) return
-    try {
-      socket.send(JSON.stringify({ type: 'updateProfile', user: updatedUser }))
-    } catch {}
-  }, [])
-
   const updateLobbyGame = useCallback((lobbyId: string, gameName: string): void => {
     const socket = socketRef.current
     if (!socket || socket.readyState !== WebSocket.OPEN) return
@@ -1601,54 +1612,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     peerLatencyManager.setPeers(lobbyUsers as any)
   }, [lobbyUsers])
 
-  const handleMatchStats = useCallback(async (rawData: string) => {
-    if (!rawData?.trim()) return
-    matchUploadPendingRef.current = true
-    try {
-      const parsed = parseMatchData(rawData)
-      if (!parsed) return
-
-      const pickValue = (entry: unknown): string | number | undefined => {
-        if (Array.isArray(entry)) {
-          const last = entry[entry.length - 1]
-          return typeof last === 'string' || typeof last === 'number' ? last : undefined
-        }
-        return typeof entry === 'string' || typeof entry === 'number' ? entry : undefined
-      }
-
-      const rawMatchUuid = pickValue(parsed['match-uuid'])
-      const matchUuid = rawMatchUuid !== undefined ? String(rawMatchUuid) : undefined
-      if (matchUuid && lastMatchUuidRef.current === matchUuid) return
-      if (matchUuid) lastMatchUuidRef.current = matchUuid
-
-      const viewer = userRef.current
-      if (!viewer?.uid || !auth.currentUser) return
-
-      const opponentUid = opponentUidRef.current || lastMatchOpponentUidRef.current
-      const isPlayerOne = localPlayerSlotRef.current === 0
-      if (!isPlayerOne) {
-        console.info('[match-tracker] skipping upload — not the designated uploader')
-        return
-      }
-
-      const resolvedOpponentUid = opponentUid || 'unknown-opponent'
-      const matchId = activeMatchIdRef.current || matchUuid || `local-${viewer.uid}-${Date.now()}`
-
-      const condensed = buildCondensedMatchPayload(parsed)
-      await api.uploadMatchData(auth, {
-        matchId,
-        player1: isPlayerOne ? viewer.uid : resolvedOpponentUid,
-        player2: isPlayerOne ? resolvedOpponentUid : viewer.uid,
-        matchData: { raw: JSON.stringify(condensed) },
-      })
-      lastMatchOpponentUidRef.current = null
-    } catch (error) {
-      console.error('[match-tracker] Failed to upload match data', error)
-    } finally {
-      matchUploadPendingRef.current = false
-    }
-  }, [])
-
   useEffect(() => {
     if (!isTauriEnv()) return
 
@@ -1656,11 +1619,12 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     let busy = false
 
     const poll = async () => {
-      if (cancelled || busy || matchUploadPendingRef.current) return
+      if (cancelled || busy) return
       busy = true
       try {
+        const report = currentMatchReport(matchReportRef.current, activeMatchIdRef.current)
         const activeLobby = lobbyListRef.current.find(l => l.name === activeLobbyIdRef.current)
-        const gameRom = activeLobby?.gameName ?? 'sfiii3nr1'
+        const gameRom = report?.gameName ?? activeLobby?.gameName ?? 'sfiii3nr1'
         if (gameRom !== 'sfiii3nr1') return
 
         const command = await readMatchCommandFile()
@@ -1675,10 +1639,9 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
 
         const rawStats = await readMatchStatsFile()
         await clearMatchStatsFile()
-        if (rawStats?.trim()) {
-          console.info('[match-tracker] received stats payload; uploading…')
-          await handleMatchStats(rawStats)
-        }
+        if (!report || isLabTestMatchActive()) return
+        const result = recordGame(report, rawStats)
+        if (result) void api.uploadMatchResult(auth, result)
       } catch (error) {
         console.error('[match-tracker] Failed to process match tracking data', error)
       } finally {
@@ -1691,7 +1654,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       cancelled = true
       window.clearInterval(intervalId)
     }
-  }, [handleMatchStats, userRef.current?.uid])
+  }, [userRef.current?.uid])
 
   const isReconnecting = status === 'disconnected' && reconnectAttemptRef.current > 0
 
@@ -1733,7 +1696,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     unsubscribeLobby,
     reorderLobbies,
     updateLobbyGame,
-    pushProfileUpdate,
     createLobby,
     sendChallenge,
     acceptChallenge,
@@ -1754,5 +1716,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     sendTournamentUnsubscribe,
     notifyTournamentChanged,
     startMockSpectateTest,
+    codeMatch,
   }
 }

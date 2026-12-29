@@ -1,6 +1,7 @@
 import {
   FlaskConical,
   Home,
+  KeyRound,
   MessageCircle,
   Settings,
   SquareLibrary,
@@ -12,6 +13,7 @@ import hrLogo from "../assets/logo.svg";
 
 export type Page =
   | "lobby"
+  | "code"
   | "home"
   | "profiles"
   | "settings"
@@ -69,6 +71,7 @@ export function NavRail({ currentPage, onNavigate }: NavRailProps) {
       <div className="flex flex-col items-center gap-4 flex-1">
         <NavBtn page="home" icon={<Home size={18} />} label={t("nav.home")} />
         <NavBtn page="lobby" icon={<MessageCircle size={18} />} label={t("nav.lobby")} />
+        <NavBtn page="code" icon={<KeyRound size={18} />} label={t("codeMatch.title")} />
         <NavBtn page="pools" icon={<Trophy size={18} />} label={t("nav.pools")} />
         <NavBtn page="profiles" icon={<Users size={18} />} label={t("nav.profiles")} />
         <NavBtn page="data" icon={<SquareLibrary size={18} />} label={t("nav.data")} />

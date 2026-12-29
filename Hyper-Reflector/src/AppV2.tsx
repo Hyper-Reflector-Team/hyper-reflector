@@ -9,6 +9,8 @@ import { Header } from "./components/Header";
 import { LobbyPage } from "./pages/LobbyPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
+import { GuestPlayPage } from "./pages/GuestPlayPage";
+import { CodeMatchPage } from "./pages/CodeMatchPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { LabPage } from "./pages/LabPage";
 import { DataPage } from "./pages/DataPage";
@@ -195,7 +197,7 @@ function AppV2Inner() {
   const { vars } = useV2Theme();
 
   const [authState, setAuthState] = useState<AuthState>("loading");
-  const [authView, setAuthView] = useState<"login" | "signup">("login");
+  const [authView, setAuthView] = useState<"login" | "signup" | "guest">("login");
   const [user, setUser] = useState<V2User | null>(null);
   const [page, setPage] = useState<Page>("lobby");
   const [viewingProfileId, setViewingProfileId] = useState<string | null>(null);
@@ -240,11 +242,11 @@ function AppV2Inner() {
     rankQueueAccept,
     rankQueueDecline,
     setAfk,
-    pushProfileUpdate,
     lobbyPasswords,
     lobbyJoinError,
     clearLobbyJoinError,
     startMockSpectateTest,
+    codeMatch,
   } = useWebSocket(user, notifMuted);
 
   // Ensure bundled default sound paths are populated (especially after reset).
@@ -441,10 +443,10 @@ function AppV2Inner() {
 
       {authState === "unauthenticated" && (
         <div className="h-full">
-          {authView === "signup" ? (
-            <SignupPage onBack={() => setAuthView("login")} />
-          ) : (
-            <LoginPage onSignup={() => setAuthView("signup")} />
+          {authView === "signup" && <SignupPage onBack={() => setAuthView("login")} />}
+          {authView === "guest" && <GuestPlayPage onBack={() => setAuthView("login")} />}
+          {authView === "login" && (
+            <LoginPage onSignup={() => setAuthView("signup")} onPlayAsGuest={() => setAuthView("guest")} />
           )}
         </div>
       )}
@@ -536,6 +538,7 @@ function AppV2Inner() {
                 />
               )}
               {page === "home" && <HomePage currentUser={user} />}
+              {page === "code" && <CodeMatchPage codeMatch={codeMatch} isInMatch={isInMatch} />}
               {page === "lab" && <LabPage />}
               {page === "data" && <DataPage />}
               {page === "settings" && (
@@ -550,11 +553,7 @@ function AppV2Inner() {
                     currentUser={user}
                     onBack={() => setViewingProfileId(null)}
                     onUserUpdated={(updated) => {
-                      setUser((prev) => {
-                        const next = prev ? { ...prev, ...updated } : prev
-                        if (next) pushProfileUpdate(next)
-                        return next
-                      })
+                      setUser((prev) => (prev ? { ...prev, ...updated } : prev))
                     }}
                     onNavigateToProfile={(uid) => setViewingProfileId(uid)}
                   />

@@ -14,7 +14,7 @@ import {
 import { logout } from "../utils/firebase";
 import { useSettingsStore } from "../state/store";
 import { useV2Theme } from "../ThemeContext";
-import { applyRomPath, formatRomPathDisplay } from "../utils/romPaths";
+import { RomPathPicker } from "../components/RomPathPicker";
 import {
   THEMES,
   CHAT_MSG_SWATCHES,
@@ -263,19 +263,11 @@ function SoundRow({
 export function SettingsPage({ onLogout }: SettingsPageProps) {
   const { t } = useTranslation();
   const [resetConfirm, setResetConfirm] = useState(false);
-  const [romPathStatus, setRomPathStatus] = useState<
-    | { kind: "success"; text: string }
-    | { kind: "error"; text: string }
-    | null
-  >(null);
-
   // ── Store reads ──────────────────────────────────────────────────────────────
   const ggpoDelay = useSettingsStore((s) => s.ggpoDelay);
   const setGgpoDelay = useSettingsStore((s) => s.setGgpoDelay);
   const appLanguage = useSettingsStore((s) => s.appLanguage);
   const setAppLanguage = useSettingsStore((s) => s.setAppLanguage);
-  const romPath = useSettingsStore((s) => s.romPath);
-  const setRomPath = useSettingsStore((s) => s.setRomPath);
   const notifChallengeSound = useSettingsStore((s) => s.notifChallengeSound);
   const setNotifChallengeSound = useSettingsStore(
     (s) => s.setNotifChallengeSound,
@@ -318,34 +310,6 @@ export function SettingsPage({ onLogout }: SettingsPageProps) {
       if (typeof res === "string") set(res);
     } catch {
       /* dismissed */
-    }
-  };
-
-  const pickRom = async () => {
-    setRomPathStatus(null);
-    let res: unknown;
-    try {
-      res = await open({
-        multiple: false,
-        directory: true,
-        title: "Select ROM directory",
-      });
-    } catch {
-      return;
-    }
-
-    if (typeof res !== "string") return;
-
-    const sanitized = formatRomPathDisplay(res);
-    try {
-      await applyRomPath(sanitized);
-      setRomPath(sanitized);
-      setRomPathStatus({ kind: "success", text: sanitized });
-    } catch (err) {
-      setRomPathStatus({
-        kind: "error",
-        text: err instanceof Error ? err.message : String(err),
-      });
     }
   };
 
@@ -449,45 +413,7 @@ export function SettingsPage({ onLogout }: SettingsPageProps) {
 
         {/* ── Files ── */}
         <Section title={t("settingsPage.files")}>
-          <div className="space-y-1 py-1">
-            <p className="text-sm" style={{ color: "var(--v2-text)" }}>
-              {t("settingsPage.romDirectory")}
-            </p>
-            <p
-              className="text-xs font-mono break-all"
-              style={{ color: "var(--v2-muted)" }}
-            >
-              {romPath || t("settingsPage.notSet")}
-            </p>
-            {romPathStatus && (
-              <p
-                className="text-[11px] break-words"
-                style={{
-                  color:
-                    romPathStatus.kind === "success"
-                      ? "var(--v2-accent)"
-                      : "#f87171",
-                }}
-              >
-                {romPathStatus.kind === "success"
-                  ? t("settingsPage.updatedEmulatorConfig", { path: romPathStatus.text })
-                  : romPathStatus.text}
-              </p>
-            )}
-            <button
-              onClick={pickRom}
-              className="flex items-center gap-1.5 text-xs mt-1 transition-colors"
-              style={{ color: "var(--v2-muted)" }}
-              onMouseEnter={(e) =>
-                (e.currentTarget.style.color = "var(--v2-text)")
-              }
-              onMouseLeave={(e) =>
-                (e.currentTarget.style.color = "var(--v2-muted)")
-              }
-            >
-              <FolderOpen size={13} /> {t("settingsPage.browseRomDirectory")}
-            </button>
-          </div>
+          <RomPathPicker />
         </Section>
 
         {/* ── App ── */}

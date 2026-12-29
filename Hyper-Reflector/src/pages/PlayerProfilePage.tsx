@@ -17,6 +17,7 @@ import { CountryFlag } from "../components/CountryFlag";
 import { UserTitle } from "../components/UserTitle";
 import { MeterChart } from "../components/MeterChart";
 import { MatchReplay, type ReplayFrame } from "../components/MatchReplay";
+import { UnconfirmedBadge } from "../components/UnconfirmedBadge";
 import { readPositionReplayFile } from "../utils/matchFiles";
 
 // Position replay is an unfinished prototype (parsing is fragile, no UI polish) —
@@ -50,6 +51,7 @@ type PlayerMatch = {
   player2Uid?: string;
   p1Wins?: number;
   p2Wins?: number;
+  unconfirmedGames?: number;
   // legacy single-value fields (old sessions)
   player1Char?: string;
   player2Char?: string;
@@ -85,12 +87,14 @@ type TitleOption = {
   title: string;
 };
 type GlobalSetMatchEntry = {
+  game?: number;
   matchData?: { raw?: string };
   result?: string;
   player1Char?: string;
   player2Char?: string;
   player1Super?: number;
   player2Super?: number;
+  unconfirmed?: boolean;
 };
 type GlobalSetDetail = {
   matches?: GlobalSetMatchEntry[];
@@ -1075,7 +1079,12 @@ export function PlayerProfilePage({
                         onClick={() => void toggleMatchExpand(matchKey)}
                       >
                         <div className="flex items-center justify-between mb-2">
-                          <span className="text-xs" style={{ color: "var(--v2-muted)" }}>{date}</span>
+                          <span className="flex items-center gap-2 text-xs" style={{ color: "var(--v2-muted)" }}>
+                            {date}
+                            {!!match.unconfirmedGames && (
+                              <UnconfirmedBadge count={match.unconfirmedGames} />
+                            )}
+                          </span>
                           {isExpanded
                             ? <ChevronUp size={12} style={{ color: "var(--v2-muted)" }} />
                             : <ChevronDown size={12} style={{ color: "var(--v2-muted)" }} />
@@ -1228,7 +1237,10 @@ export function PlayerProfilePage({
                                     style={{ borderColor: "var(--v2-border)" }}
                                   >
                                     <div className="flex items-center justify-between text-xs">
-                                      <span style={{ color: "var(--v2-muted)" }}>{t("playerProfilePage.gameNumber", { num: i + 1 })}</span>
+                                      <span className="flex items-center gap-2" style={{ color: "var(--v2-muted)" }}>
+                                        {t("playerProfilePage.gameNumber", { num: m.game ?? i + 1 })}
+                                        {m.unconfirmed && <UnconfirmedBadge />}
+                                      </span>
                                       <div className="flex items-center gap-3">
                                         <span style={{ color: p1Wins ? "var(--v2-accent)" : "var(--v2-muted)" }}>
                                           {m.player1Char || t("playerProfilePage.unknownFallback")}{p1Super}
