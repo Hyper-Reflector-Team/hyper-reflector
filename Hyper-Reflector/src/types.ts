@@ -51,7 +51,7 @@ export type V2Lobby = {
 
 // ── Tournament ─────────────────────────────────────────────────────────────────
 
-export type TournamentFormat = 'single-elim' | 'double-elim'
+export type TournamentFormat = 'single-elim' | 'double-elim' | 'round-robin'
 
 export type TournamentStatus =
   | 'registration_open'
@@ -76,17 +76,19 @@ export type Tournament = {
   startedAt?: number | null
   completedAt?: number | null
   cancelledAt?: number | null
+  registrationCount?: number
 }
 
 export type TournamentRegistration = {
-  id: string   // == uid
   uid: string
   userName: string
   countryCode: string
   accountElo: number
   seed: number | null
   isMock?: boolean
-  registeredAt?: number
+  /** Added by name, without an account. */
+  isGuest?: boolean
+  registeredAt?: number | null
 }
 
 export type TournamentMatchSlot = {
@@ -95,9 +97,16 @@ export type TournamentMatchSlot = {
   isBye: boolean
 }
 
+export type TournamentView = {
+  tournament: Tournament
+  /** Best seed first. */
+  registrations: TournamentRegistration[]
+  matches: TournamentMatch[]
+}
+
 export type TournamentMatch = {
   id: string
-  bracketType: 'winners' | 'losers' | 'grand-finals'
+  bracketType: 'winners' | 'losers' | 'grand-finals' | 'round-robin'
   round: number
   matchIndex: number
   slot1: TournamentMatchSlot | null

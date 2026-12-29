@@ -1,8 +1,10 @@
 import { ChatPanel } from "../components/ChatPanel";
 import { PlayerList } from "../components/PlayerList";
 import type { V2User, V2Message } from "../types";
+import { Grid } from "../ui";
 
 type LobbyPageProps = {
+  lobbyName: string;
   messages: V2Message[];
   lobbyUsers: V2User[];
   currentUser: V2User | null;
@@ -24,6 +26,7 @@ type LobbyPageProps = {
 };
 
 export function LobbyPage({
+  lobbyName,
   messages,
   lobbyUsers,
   currentUser,
@@ -41,37 +44,30 @@ export function LobbyPage({
   onSpectateMatch,
 }: LobbyPageProps) {
   return (
-    <div className="flex h-full overflow-hidden">
-      {/* Chat panel — takes remaining width */}
-      <div className="flex-1 min-w-0">
-        <ChatPanel
-          messages={messages}
-          currentUserUid={currentUser?.uid}
-          currentUserName={currentUser?.userName}
-          users={lobbyUsers}
-          lobbyGame={lobbyGame}
-          lobbyPassword={lobbyPassword}
-          onSend={onSendMessage}
-          onAcceptChallenge={onAcceptChallenge}
-          onDeclineChallenge={onDeclineChallenge}
-        />
-      </div>
-
-      {/* Player list sidebar */}
-      <div className="w-80 shrink-0">
-        <PlayerList
-          users={lobbyUsers}
-          currentUser={currentUser}
-          lobbyGame={lobbyGame}
-          onViewProfile={onViewProfile}
-          onChallenge={onChallenge}
-          challengeDisabled={challengeDisabled}
-          measuringUids={measuringUids}
-          unreachableUids={unreachableUids}
-          onMeasurePing={onMeasurePing}
-          onSpectateMatch={onSpectateMatch}
-        />
-      </div>
-    </div>
+    <Grid columns="1fr 310px" style={{ gridTemplateRows: "minmax(0, 1fr)" }}>
+      <ChatPanel
+        lobbyName={lobbyName}
+        messages={messages}
+        currentUser={currentUser}
+        users={lobbyUsers}
+        lobbyGame={lobbyGame}
+        lobbyPassword={lobbyPassword}
+        onSend={onSendMessage}
+        onAcceptChallenge={onAcceptChallenge}
+        onDeclineChallenge={onDeclineChallenge}
+      />
+      <PlayerList
+        users={lobbyUsers}
+        currentUser={currentUser}
+        lobbyGame={lobbyGame}
+        onViewProfile={onViewProfile}
+        onChallenge={onChallenge}
+        challengeDisabled={challengeDisabled}
+        measuringUids={measuringUids}
+        unreachableUids={unreachableUids}
+        onMeasurePing={onMeasurePing}
+        onSpectateMatch={onSpectateMatch}
+      />
+    </Grid>
   );
 }

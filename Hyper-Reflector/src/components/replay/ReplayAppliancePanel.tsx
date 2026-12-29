@@ -7,10 +7,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { open } from '@tauri-apps/plugin-dialog'
-import { CircleStop, Eye, FolderOpen, Play, Radio, Server, Trash2 } from 'lucide-react'
+import { CircleStop, Eye, Play, Radio, Server, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { LabSection } from '../LabSection'
-import { LabInput } from '../LabInput'
+import styled from '@emotion/styled'
+import { Button, Checkbox, ErrorText, Field, Grid, Input, Row, Section, Stack, Text } from '../../ui'
+import { PathPicker } from '../PathPicker'
 import { useSettingsStore } from '../../state/store'
 import {
   REPLAY_INPUT_SIZE_PER_PLAYER,
@@ -76,6 +77,12 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
+
+const LogBox = styled(Stack)`
+  max-height: 192px;
+  background: ${({ theme }) => theme.colors.raised};
+  border-radius: ${({ theme }) => theme.radius.md};
+`
 
 type ReplayAppliancePanelProps = {
   gameName: string
@@ -321,174 +328,111 @@ export function ReplayAppliancePanel({ gameName }: ReplayAppliancePanelProps) {
     }
   }
 
-  const buttonStyle = { background: 'var(--v2-accent)', color: 'var(--v2-accent-fg)' }
-  const buttonCls =
-    'flex items-center gap-2 px-3 py-2 rounded font-medium text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
-
   return (
-    <LabSection
+    <Section
       title={t('labPage.replayAppliance')}
       icon={Server}
-      bodyClassName="px-4 py-4 space-y-4"
-      headerAccessory={
-        <span
-          className="text-xs font-mono"
-          style={{ color: status.running ? 'var(--v2-accent)' : 'var(--v2-muted)' }}
-        >
+      accessory={
+        <Text size="sm" tone={status.running ? 'good' : 'muted'}>
           {status.running
             ? t('labPage.replayRunningPid', { pid: status.pid ?? '?' })
             : t('labPage.replayStopped')}
-        </span>
+        </Text>
       }
     >
-      <div className="space-y-2">
-        <p className="text-xs font-mono break-all" style={{ color: 'var(--v2-muted)' }}>
-          {appliancePath || t('labPage.replayNoAppliancePath')}
-        </p>
-        <button
-          onClick={pickAppliance}
-          className="flex items-center gap-1.5 text-xs transition-colors"
-          style={{ color: 'var(--v2-muted)' }}
-          onMouseEnter={e => (e.currentTarget.style.color = 'var(--v2-text)')}
-          onMouseLeave={e => (e.currentTarget.style.color = 'var(--v2-muted)')}
-        >
-          <FolderOpen size={13} />
-          {t('labPage.replayBrowseForAppliance')}
-        </button>
-      </div>
+      <PathPicker
+        path={appliancePath || t('labPage.replayNoAppliancePath')}
+        browseLabel={t('labPage.replayBrowseForAppliance')}
+        onBrowse={() => void pickAppliance()}
+      />
 
-      <div className="flex gap-3">
-        <LabInput label={t('labPage.replayHost')} value={host} onChange={setHost} />
-        <LabInput
-          label={t('labPage.replayTcpPort')}
-          type="number"
-          value={tcpPort}
-          width="7rem"
-          onChange={value => setTcpPort(Number.parseInt(value, 10) || 0)}
-        />
-        <LabInput
-          label={t('labPage.replayUdpPort')}
-          type="number"
-          value={udpPort}
-          width="7rem"
-          onChange={value => setUdpPort(Number.parseInt(value, 10) || 0)}
-        />
-      </div>
+      <Grid columns="1fr 7rem 7rem">
+        <Field label={t('labPage.replayHost')}>
+          <Input value={host} onChange={e => setHost(e.target.value)} />
+        </Field>
+        <Field label={t('labPage.replayTcpPort')}>
+          <Input
+            type="number"
+            value={tcpPort}
+            onChange={e => setTcpPort(Number.parseInt(e.target.value, 10) || 0)}
+          />
+        </Field>
+        <Field label={t('labPage.replayUdpPort')}>
+          <Input
+            type="number"
+            value={udpPort}
+            onChange={e => setUdpPort(Number.parseInt(e.target.value, 10) || 0)}
+          />
+        </Field>
+      </Grid>
 
-      <label className="flex items-center gap-2 cursor-pointer select-none">
-        <input
-          type="checkbox"
-          checked={useTestSession}
-          onChange={e => setUseTestSession(e.target.checked)}
-          className="rounded"
-        />
-        <span className="text-xs" style={{ color: 'var(--v2-muted)' }}>
-          {t('labPage.replayUseTestSession', { id: REPLAY_TEST_SESSION_ID })}
-        </span>
-      </label>
+      <Checkbox
+        label={t('labPage.replayUseTestSession', { id: REPLAY_TEST_SESSION_ID })}
+        checked={useTestSession}
+        onChange={setUseTestSession}
+      />
 
-      <div className="flex flex-wrap gap-2">
-        <button
-          onClick={status.running ? handleStop : handleStart}
+      <Row wrap>
+        <Button
+          type="button"
+          variant="primary"
           disabled={busy || (!status.running && !appliancePath)}
-          className={buttonCls}
-          style={buttonStyle}
+          onClick={() => void (status.running ? handleStop() : handleStart())}
         >
           {status.running ? <CircleStop size={13} /> : <Play size={13} />}
           {status.running ? t('labPage.replayStopAppliance') : t('labPage.replayStartAppliance')}
-        </button>
-        {/* <button
-          onClick={handleRequestSession}
-          disabled={busy}
-          className={buttonCls}
-          style={{ background: 'var(--v2-hover)', color: 'var(--v2-text)' }}
-        >
+        </Button>
+        {/* <Button type="button" disabled={busy} onClick={() => void handleRequestSession()}>
           <Radio size={13} />
           {t('labPage.replayRequestSession')}
-        </button> */}
-        <button
-          onClick={handleRunMatch}
-          disabled={busy}
-          className={buttonCls}
-          style={buttonStyle}
-        >
+        </Button> */}
+        <Button type="button" variant="primary" disabled={busy} onClick={() => void handleRunMatch()}>
           <Play size={13} />
           {t('labPage.replayRunMatch')}
-        </button>
-      </div>
+        </Button>
+      </Row>
 
-      <p className="text-xs" style={{ color: 'var(--v2-muted)' }}>
-        {t('labPage.replaySessionInUse', { id: sessionId })}
-      </p>
+      <Text as="p" size="sm" tone="muted">{t('labPage.replaySessionInUse', { id: sessionId })}</Text>
       {useTestSession && gameName !== TEST_SESSION_ROM && (
-        <p className="text-amber-400 text-xs">
+        <Text as="p" size="sm" tone="warn">
           {t('labPage.replayTestSessionRomMismatch', { rom: TEST_SESSION_ROM, game: gameName })}
-        </p>
+        </Text>
       )}
-      {sessionNote && <p className="text-green-400 text-xs">{sessionNote}</p>}
-      {error && <p className="text-red-400 text-xs break-all">{error}</p>}
+      {sessionNote && <Text as="p" size="sm" tone="good">{sessionNote}</Text>}
+      <ErrorText>{error}</ErrorText>
 
-      <div className="space-y-2">
-        <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--v2-muted)' }}>
-          {t('labPage.replayFiles')}
-        </span>
-        {dataDir && (
-          <p className="text-xs font-mono break-all" style={{ color: 'var(--v2-muted)' }}>
-            {dataDir}
-          </p>
-        )}
+      <Stack>
+        <Text bold>{t('labPage.replayFiles')}</Text>
+        {dataDir && <Text as="p" size="sm" tone="muted" mono>{dataDir}</Text>}
         {files.length === 0 ? (
-          <p className="text-xs" style={{ color: 'var(--v2-muted)' }}>
-            {t('labPage.replayNoFiles')}
-          </p>
+          <Text as="p" size="sm" tone="muted">{t('labPage.replayNoFiles')}</Text>
         ) : (
-          <ul className="space-y-1">
+          <Stack as="ul" gap="xs">
             {files.map(file => (
-              <li key={file.path} className="flex items-center justify-between gap-3 text-xs font-mono">
-                <span className="truncate" style={{ color: 'var(--v2-text)' }}>
-                  {file.name}
-                </span>
-                <div className="flex items-center gap-3 shrink-0">
-                  <span style={{ color: 'var(--v2-muted)' }}>
-                    {formatBytes(file.size_bytes)} · {formatWhen(file.modified_ms, i18n.language)}
-                  </span>
-                  <button
-                    onClick={() => void handleWatch(file.path)}
-                    className="flex items-center gap-1 transition-colors"
-                    style={{ color: 'var(--v2-muted)' }}
-                    onMouseEnter={e => (e.currentTarget.style.color = 'var(--v2-text)')}
-                    onMouseLeave={e => (e.currentTarget.style.color = 'var(--v2-muted)')}
-                  >
-                    <Eye size={12} />
-                    {t('labPage.replayWatch')}
-                  </button>
-                  <button
-                    onClick={() => void handleDelete(file.path)}
-                    className="flex items-center gap-1 transition-colors text-red-400 hover:text-red-300"
-                  >
-                    <Trash2 size={12} />
-                    {t('labPage.replayDelete')}
-                  </button>
-                </div>
-              </li>
+              <Row as="li" key={file.path}>
+                <Text truncate size="sm" title={file.name} style={{ flex: 1 }}>{file.name}</Text>
+                <Text size="sm" tone="muted" style={{ flexShrink: 0 }}>
+                  {formatBytes(file.size_bytes)} · {formatWhen(file.modified_ms, i18n.language)}
+                </Text>
+                <Button type="button" size="sm" variant="ghost" onClick={() => void handleWatch(file.path)}>
+                  <Eye size={12} /> {t('labPage.replayWatch')}
+                </Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => void handleDelete(file.path)}>
+                  <Trash2 size={12} /> {t('labPage.replayDelete')}
+                </Button>
+              </Row>
             ))}
-          </ul>
+          </Stack>
         )}
-      </div>
+      </Stack>
 
       {log.length > 0 && (
-        <div
-          ref={logRef}
-          className="rounded border p-2 max-h-48 overflow-y-auto space-y-0.5"
-          style={{ borderColor: 'var(--v2-border)', background: 'var(--v2-hover)' }}
-        >
+        <LogBox ref={logRef} scroll gap="none" pad="sm">
           {log.map((line, index) => (
-            <p key={index} className="text-xs font-mono break-all" style={{ color: 'var(--v2-muted)' }}>
-              {line}
-            </p>
+            <Text as="p" key={index} size="sm" tone="muted" mono>{line}</Text>
           ))}
-        </div>
+        </LogBox>
       )}
-    </LabSection>
+    </Section>
   )
 }

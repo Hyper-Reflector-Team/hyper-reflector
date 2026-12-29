@@ -3,24 +3,17 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import {
-  LogOut,
-  Play,
-  Square,
-  FolderOpen,
-  Volume2,
-  VolumeOff,
-} from "lucide-react";
+import styled from "@emotion/styled";
+import { useTheme } from "@emotion/react";
+import { FolderOpen, LogOut, Play, Square } from "lucide-react";
 import { logout } from "../utils/firebase";
 import { useSettingsStore } from "../state/store";
-import { useV2Theme } from "../ThemeContext";
 import { RomPathPicker } from "../components/RomPathPicker";
+import { CHAT_MSG_SWATCHES, NAME_SELF_SWATCHES, NAME_OTHER_SWATCHES } from "../chatColors";
 import {
-  THEMES,
-  CHAT_MSG_SWATCHES,
-  NAME_SELF_SWATCHES,
-  NAME_OTHER_SWATCHES,
-} from "../theme";
+  Button, ChatMessage, Divider, Grid, IconButton, ListButton, Page, Row, Section, Select, Stack, Switch, Text,
+  themes, useUiTheme,
+} from "../ui";
 import { GAMES } from "../games";
 
 type SettingsPageProps = {
@@ -34,230 +27,135 @@ const LANGUAGES = [
   { value: "ja", label: "日本語" },
 ];
 
-// ── Sub-components ─────────────────────────────────────────────────────────────
+type SettingProps = { label: string; hint?: string; children: React.ReactNode };
 
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
+function Setting({ label, hint, children }: SettingProps) {
   return (
-    <section
-      className="rounded-lg overflow-hidden border"
-      style={{ borderColor: "var(--v2-border)" }}
-    >
-      <div
-        className="px-4 py-3 border-b"
-        style={{
-          borderColor: "var(--v2-border)",
-          background: "var(--v2-surface)",
-        }}
-      >
-        <h2
-          className="text-xs font-semibold uppercase tracking-wide"
-          style={{ color: "var(--v2-muted)" }}
-        >
-          {title}
-        </h2>
+    <Row justify="space-between" gap="lg">
+      <div style={{ minWidth: 0 }}>
+        <Text as="p">{label}</Text>
+        {hint && <Text as="p" size="sm" tone="muted">{hint}</Text>}
       </div>
-      <div
-        className="px-4 py-3 space-y-3"
-        style={{ background: "var(--v2-surface)" }}
-      >
-        {children}
-      </div>
-    </section>
+      {children}
+    </Row>
   );
 }
 
-function Row({
-  label,
-  sub,
-  children,
-}: {
+type SettingSelectProps = {
   label: string;
-  sub?: string;
-  children: React.ReactNode;
-}) {
+  hint?: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (value: string) => void;
+};
+
+function SettingSelect({ label, hint, value, options, onChange }: SettingSelectProps) {
   return (
-    <div className="flex items-center justify-between gap-4 py-1">
-      <div>
-        <p className="text-sm" style={{ color: "var(--v2-text)" }}>
-          {label}
-        </p>
-        {sub && (
-          <p className="text-xs mt-0.5" style={{ color: "var(--v2-muted)" }}>
-            {sub}
-          </p>
-        )}
-      </div>
-      <div className="shrink-0">{children}</div>
-    </div>
+    <Setting label={label} hint={hint}>
+      <Select
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        style={{ width: "auto", minWidth: 80, maxWidth: 240, flexShrink: 0 }}
+      >
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </Select>
+    </Setting>
   );
 }
 
-function Toggle({
-  checked,
-  onChange,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <button
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className="relative w-10 h-5 rounded-full transition-colors shrink-0"
-      style={{ background: checked ? "var(--v2-accent)" : "var(--v2-hover)" }}
-    >
-      <span
-        className="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white transition-transform"
-        style={{ transform: checked ? "translateX(20px)" : "translateX(0)" }}
-      />
-    </button>
-  );
-}
+const SwatchButton = styled.button`
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid ${({ theme }) => theme.colors.border};
+  border-radius: 50%;
+  outline-offset: 1px;
+  cursor: pointer;
 
-function ColorSwatch({
-  label,
-  current,
-  swatches,
-  onChange,
-}: {
+  &[aria-pressed="true"], &:focus-visible { outline: 2px solid ${({ theme }) => theme.colors.text}; }
+`;
+
+type ColorSettingProps = {
   label: string;
   current: string;
   swatches: string[];
   onChange: (color: string) => void;
-}) {
+};
+
+function ColorSetting({ label, current, swatches, onChange }: ColorSettingProps) {
   return (
-    <div className="flex items-center justify-between gap-4 py-1">
-      <span className="text-sm" style={{ color: "var(--v2-text)" }}>
-        {label}
-      </span>
-      <div className="flex items-center gap-1.5">
+    <Setting label={label}>
+      <Row wrap gap="xs" justify="end">
         {swatches.map((color) => (
-          <button
+          <SwatchButton
             key={color}
+            type="button"
             title={color}
+            aria-label={`${label} ${color}`}
+            aria-pressed={current.toLowerCase() === color.toLowerCase()}
             onClick={() => onChange(color)}
-            className="w-5 h-5 rounded-full transition-transform hover:scale-110"
-            style={{
-              backgroundColor: color,
-              outline:
-                current.toLowerCase() === color.toLowerCase()
-                  ? "2px solid white"
-                  : "2px solid transparent",
-              outlineOffset: "1px",
-            }}
+            style={{ backgroundColor: color }}
           />
         ))}
-      </div>
-    </div>
+      </Row>
+    </Setting>
   );
 }
 
-function SoundRow({
-  label,
-  enabled,
-  path,
-  onToggle,
-  onPick,
-  onPlay,
-  onStop,
-}: {
+type SoundSettingProps = {
   label: string;
   enabled: boolean;
   path: string;
-  onToggle: (v: boolean) => void;
+  onToggle: (enabled: boolean) => void;
   onPick: () => void;
   onPlay: () => void;
   onStop: () => void;
-}) {
+};
+
+function SoundSetting({ label, enabled, path, onToggle, onPick, onPlay, onStop }: SoundSettingProps) {
   const { t } = useTranslation();
   return (
-    <div className="space-y-1.5 py-1">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
-          {enabled ? (
-            <Volume2 size={14} style={{ color: "var(--v2-accent)" }} />
-          ) : (
-            <VolumeOff size={14} style={{ color: "var(--v2-muted)" }} />
-          )}
-          <p className="text-sm" style={{ color: "var(--v2-text)" }}>
-            {label}
-          </p>
-        </div>
-        <Toggle checked={enabled} onChange={onToggle} />
-      </div>
+    <Stack>
+      <Setting label={label}>
+        <Switch label={label} checked={enabled} onChange={onToggle} />
+      </Setting>
       {enabled && (
-        <div className="flex items-center gap-2 pl-5">
-          <p
-            className="text-xs flex-1 font-mono truncate"
-            style={{ color: "var(--v2-muted)" }}
-          >
-            {path || t("settingsPage.default")}
-          </p>
-          <button
-            onClick={onPick}
-            className="flex items-center gap-1 text-xs px-2 py-1 rounded border transition-colors"
-            style={{
-              borderColor: "var(--v2-border)",
-              color: "var(--v2-muted)",
-              background: "var(--v2-hover)",
-            }}
-            onMouseEnter={(e) =>
-              (e.currentTarget.style.color = "var(--v2-text)")
-            }
-            onMouseLeave={(e) =>
-              (e.currentTarget.style.color = "var(--v2-muted)")
-            }
-          >
-            <FolderOpen size={11} /> {t("settingsPage.browse")}
-          </button>
-          <button
-            onClick={onPlay}
-            className="p-1.5 rounded border transition-colors"
-            style={{
-              borderColor: "var(--v2-border)",
-              color: "var(--v2-muted)",
-              background: "var(--v2-hover)",
-            }}
-            onMouseEnter={(e) =>
-              (e.currentTarget.style.color = "var(--v2-text)")
-            }
-            onMouseLeave={(e) =>
-              (e.currentTarget.style.color = "var(--v2-muted)")
-            }
-            title={t("settingsPage.preview")}
-          >
-            <Play size={11} />
-          </button>
-          <button
-            onClick={onStop}
-            className="p-1.5 rounded border transition-colors"
-            style={{
-              borderColor: "var(--v2-border)",
-              color: "var(--v2-muted)",
-              background: "var(--v2-hover)",
-            }}
-            onMouseEnter={(e) =>
-              (e.currentTarget.style.color = "var(--v2-text)")
-            }
-            onMouseLeave={(e) =>
-              (e.currentTarget.style.color = "var(--v2-muted)")
-            }
-            title={t("settingsPage.stop")}
-          >
-            <Square size={11} />
-          </button>
-        </div>
+        <Row>
+          <Text size="sm" tone="muted" truncate title={path} style={{ flex: 1 }}>{path || t("settingsPage.default")}</Text>
+          <Button type="button" size="sm" onClick={onPick}>
+            <FolderOpen size={13} /> {t("settingsPage.browse")}
+          </Button>
+          <IconButton type="button" size="sm" title={t("settingsPage.preview")} aria-label={t("settingsPage.preview")} onClick={onPlay}>
+            <Play size={12} />
+          </IconButton>
+          <IconButton type="button" size="sm" title={t("settingsPage.stop")} aria-label={t("settingsPage.stop")} onClick={onStop}>
+            <Square size={12} />
+          </IconButton>
+        </Row>
       )}
-    </div>
+    </Stack>
   );
 }
+
+const ThemeButton = styled(ListButton)`
+  padding: ${({ theme }) => theme.space.sm} ${({ theme }) => theme.space.md};
+  border: 1px solid ${({ theme, selected }) => (selected ? theme.colors.accent : theme.colors.border)};
+`;
+
+const ThemeDot = styled.span`
+  width: 14px;
+  height: 14px;
+  border: 1px solid ${({ theme }) => theme.colors.border};
+  border-radius: 50%;
+`;
+
+const ChatPreview = styled.div`
+  padding: ${({ theme }) => theme.space.sm} ${({ theme }) => theme.space.md};
+  background: ${({ theme }) => theme.colors.background};
+  border: 1px solid ${({ theme }) => theme.colors.border};
+  border-radius: ${({ theme }) => theme.radius.md};
+`;
 
 // ── Main component ─────────────────────────────────────────────────────────────
 
@@ -292,7 +190,8 @@ export function SettingsPage({ onLogout }: SettingsPageProps = {}) {
   const labMusicMuted = useSettingsStore((s) => s.labMusicMuted);
   const setLabMusicMuted = useSettingsStore((s) => s.setLabMusicMuted);
 
-  const { theme, overrides, setThemeId, setOverride } = useV2Theme();
+  const theme = useTheme();
+  const { themeId, setThemeId, setOverride } = useUiTheme();
 
   // ── Helpers ──────────────────────────────────────────────────────────────────
   const handleLogout = async () => {
@@ -347,292 +246,173 @@ export function SettingsPage({ onLogout }: SettingsPageProps = {}) {
     }
   };
 
-  // ── Theme color reads ────────────────────────────────────────────────────────
-  const currentChatColor =
-    overrides["--v2-chat-msg"] ?? theme.vars["--v2-chat-msg"];
-  const currentSelfColor =
-    overrides["--v2-name-self"] ?? theme.vars["--v2-name-self"];
-  const currentOtherColor =
-    overrides["--v2-name-other"] ?? theme.vars["--v2-name-other"];
-  const currentPatternOpacity =
-    overrides["--v2-pattern-opacity"] ?? theme.vars["--v2-pattern-opacity"];
-
-  const selectStyle = {
-    background: "var(--v2-hover)",
-    borderColor: "var(--v2-border)",
-    color: "var(--v2-text)",
-  };
+  const patternOptions = [
+    { value: "1", label: t("settingsPage.default") },
+    { value: "0", label: t("settingsPage.patternOff") },
+    { value: "0.1", label: t("settingsPage.patternSubtle") },
+    { value: "0.2", label: t("settingsPage.patternMedium") },
+    { value: "0.4", label: t("settingsPage.patternStrong") },
+  ];
 
   return (
-    <div className="h-full overflow-y-scroll">
-      <div className="max-w-lg mx-auto p-6 space-y-4">
-        {/* ── Gameplay ── */}
-        <Section title={t("settingsPage.gameplay")}>
-          <Row label={t("settingsPage.ggpoDelay")} sub={t("settingsPage.ggpoDelayHint")}>
-            <select
-              value={ggpoDelay}
-              onChange={(e) => setGgpoDelay(e.target.value)}
-              className="rounded px-3 py-1.5 text-sm border outline-none"
-              style={selectStyle}
+    <Page width={600}>
+      <Section title={t("settingsPage.gameplay")}>
+        <SettingSelect
+          label={t("settingsPage.ggpoDelay")}
+          hint={t("settingsPage.ggpoDelayHint")}
+          value={ggpoDelay}
+          options={DELAYS.map((d) => ({ value: d, label: d }))}
+          onChange={setGgpoDelay}
+        />
+      </Section>
+
+      <Section title={t("settingsPage.thirdStrike")}>
+        <Setting label={t("settingsPage.muteMusic")} hint={t("settingsPage.muteMusicHint")}>
+          <Switch label={t("settingsPage.muteMusic")} checked={labMusicMuted} onChange={setLabMusicMuted} />
+        </Setting>
+      </Section>
+
+      <Section title={t("settingsPage.rankedQueue")}>
+        <SettingSelect
+          label={t("settingsPage.game")}
+          hint={t("settingsPage.rankedQueueGameHint")}
+          value={rankQueueGame}
+          options={GAMES.map((g) => ({ value: g.rom, label: g.name }))}
+          onChange={setRankQueueGame}
+        />
+      </Section>
+
+      <Section title={t("settingsPage.files")}>
+        <RomPathPicker />
+      </Section>
+
+      <Section title={t("settingsPage.app")}>
+        <SettingSelect
+          label={t("settingsPage.language")}
+          value={appLanguage}
+          options={LANGUAGES}
+          onChange={setAppLanguage}
+        />
+      </Section>
+
+      <Section title={t("settingsPage.appearance")}>
+        <Text as="p">{t("settingsPage.theme")}</Text>
+        <Grid minWidth="200px">
+          {themes.map((option) => (
+            <ThemeButton
+              key={option.id}
+              type="button"
+              selected={option.id === themeId}
+              aria-pressed={option.id === themeId}
+              onClick={() => setThemeId(option.id)}
             >
-              {DELAYS.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </Row>
-        </Section>
-
-        {/* ── 3rd Strike ── */}
-        <Section title={t("settingsPage.thirdStrike")}>
-          <Row
-            label={t("settingsPage.muteMusic")}
-            sub={t("settingsPage.muteMusicHint")}
-          >
-            <Toggle checked={labMusicMuted} onChange={setLabMusicMuted} />
-          </Row>
-        </Section>
-
-        {/* ── Ranked Queue ── */}
-        <Section title={t("settingsPage.rankedQueue")}>
-          <Row label={t("settingsPage.game")} sub={t("settingsPage.rankedQueueGameHint")}>
-            <select
-              value={rankQueueGame}
-              onChange={(e) => setRankQueueGame(e.target.value)}
-              className="rounded px-3 py-1.5 text-sm border outline-none"
-              style={selectStyle}
-            >
-              {GAMES.map((g) => (
-                <option key={g.rom} value={g.rom}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-          </Row>
-        </Section>
-
-        {/* ── Files ── */}
-        <Section title={t("settingsPage.files")}>
-          <RomPathPicker />
-        </Section>
-
-        {/* ── App ── */}
-        <Section title={t("settingsPage.app")}>
-          <Row label={t("settingsPage.language")}>
-            <select
-              value={appLanguage}
-              onChange={(e) => setAppLanguage(e.target.value)}
-              className="rounded px-3 py-1.5 text-sm border outline-none"
-              style={selectStyle}
-            >
-              {LANGUAGES.map((l) => (
-                <option key={l.value} value={l.value}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-          </Row>
-        </Section>
-
-        {/* ── Appearance ── */}
-        <Section title={t("settingsPage.appearance")}>
-          <div className="space-y-4">
-            {/* Theme picker */}
-            <div>
-              <p className="text-sm mb-2" style={{ color: "var(--v2-text)" }}>
-                {t("settingsPage.theme")}
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                {THEMES.map((themeOption) => (
-                  <button
-                    key={themeOption.id}
-                    onClick={() => setThemeId(themeOption.id)}
-                    className="flex flex-col items-start p-3 rounded border text-left transition-all"
-                    style={{
-                      borderColor:
-                        theme.id === themeOption.id
-                          ? "var(--v2-accent)"
-                          : "var(--v2-border)",
-                      background:
-                        theme.id === themeOption.id ? "var(--v2-hover)" : "transparent",
-                    }}
-                  >
-                    <span
-                      className="text-sm font-medium"
-                      style={{ color: "var(--v2-text)" }}
-                    >
-                      {themeOption.name}
-                    </span>
-                    <div className="flex gap-1 mt-1.5">
-                      {(
-                        ["--v2-bg", "--v2-accent", "--v2-name-self"] as const
-                      ).map((k) => (
-                        <span
-                          key={k}
-                          className="w-3 h-3 rounded-full border border-white/10"
-                          style={{ background: themeOption.vars[k] }}
-                        />
-                      ))}
-                    </div>
-                  </button>
+              {option.name}
+              <Row gap="xs">
+                {[option.colors.background, option.colors.accent, option.colors.nameSelf].map((color, i) => (
+                  <ThemeDot key={i} style={{ background: color }} />
                 ))}
-              </div>
-            </div>
-
-            {/* Chat color overrides */}
-            <div
-              className="pt-3 border-t space-y-3"
-              style={{ borderColor: "var(--v2-border)" }}
-            >
-              <p
-                className="text-xs font-semibold uppercase tracking-wide"
-                style={{ color: "var(--v2-muted)" }}
-              >
-                {t("settingsPage.chatColors")}
-              </p>
-              <ColorSwatch
-                label={t("settingsPage.chatText")}
-                current={currentChatColor}
-                swatches={CHAT_MSG_SWATCHES}
-                onChange={(c) => setOverride("--v2-chat-msg", c)}
-              />
-              <ColorSwatch
-                label={t("settingsPage.myUsername")}
-                current={currentSelfColor}
-                swatches={NAME_SELF_SWATCHES}
-                onChange={(c) => setOverride("--v2-name-self", c)}
-              />
-              <ColorSwatch
-                label={t("settingsPage.othersNames")}
-                current={currentOtherColor}
-                swatches={NAME_OTHER_SWATCHES}
-                onChange={(c) => setOverride("--v2-name-other", c)}
-              />
-              {/* Chat preview */}
-              <div
-                className="text-xs rounded px-3 py-2 border"
-                style={{
-                  borderColor: "var(--v2-border)",
-                  background: "var(--v2-hover)",
-                }}
-              >
-                <span style={{ color: currentSelfColor }}>{t("settingsPage.previewYourName")}</span>
-                <span style={{ color: "var(--v2-muted)" }}> 12:00 </span>
-                <span style={{ color: currentChatColor }}>{t("settingsPage.previewHello")}</span>
-                {"  "}
-                <span style={{ color: currentOtherColor }}>{t("settingsPage.previewOpponent")}</span>
-                <span style={{ color: "var(--v2-muted)" }}> 12:01 </span>
-                <span style={{ color: currentChatColor }}>{t("settingsPage.previewGG")}</span>
-              </div>
-            </div>
-
-            {/* Background options */}
-            <div
-              className="pt-3 border-t space-y-3"
-              style={{ borderColor: "var(--v2-border)" }}
-            >
-              <p
-                className="text-xs font-semibold uppercase tracking-wide"
-                style={{ color: "var(--v2-muted)" }}
-              >
-                {t("settingsPage.background")}
-              </p>
-              <Row label={t("settingsPage.patternOverlay")} sub={t("settingsPage.patternOverlayHint")}>
-                <select
-                  value={currentPatternOpacity}
-                  onChange={(e) =>
-                    setOverride("--v2-pattern-opacity", e.target.value)
-                  }
-                  className="rounded px-3 py-1.5 text-sm border outline-none"
-                  style={selectStyle}
-                >
-                  <option value="0">{t("settingsPage.patternOff")}</option>
-                  <option value=".1">{t("settingsPage.patternSubtle")}</option>
-                  <option value=".2">{t("settingsPage.patternMedium")}</option>
-                  <option value="0.4">{t("settingsPage.patternStrong")}</option>
-                </select>
               </Row>
-            </div>
-          </div>
-        </Section>
+            </ThemeButton>
+          ))}
+        </Grid>
 
-        {/* ── Notifications ── */}
-        <Section title={t("settingsPage.notifications")}>
-          <SoundRow
-            label={t("settingsPage.challengeReceived")}
-            enabled={notifChallengeSound}
-            path={notifChallengeSoundPath}
-            onToggle={setNotifChallengeSound}
-            onPick={() => pickSound(setNotifChallengeSoundPath)}
-            onPlay={() => playSound(notifChallengeSoundPath)}
-            onStop={stopSound}
-          />
-          <div
-            className="border-t"
-            style={{ borderColor: "var(--v2-border)" }}
-          />
-          <SoundRow
-            label={t("settingsPage.mentionInChat")}
-            enabled={notifiAtSound}
-            path={notifAtSoundPath}
-            onToggle={setNotifAtSound}
-            onPick={() => pickSound(setNotifAtSoundPath)}
-            onPlay={() => playSound(notifAtSoundPath)}
-            onStop={stopSound}
-          />
-          <div
-            className="border-t"
-            style={{ borderColor: "var(--v2-border)" }}
-          />
-          <SoundRow
-            label={t("settingsPage.matchWin")}
-            enabled={winSound}
-            path={winSoundPath}
-            onToggle={setWinSound}
-            onPick={() => pickSound(setWinSoundPath)}
-            onPlay={() => playSound(winSoundPath)}
-            onStop={stopSound}
-          />
-        </Section>
+        <Divider />
+        <Text as="p" bold>{t("settingsPage.chatColors")}</Text>
+        <ColorSetting
+          label={t("settingsPage.chatText")}
+          current={theme.colors.chatText}
+          swatches={CHAT_MSG_SWATCHES}
+          onChange={(c) => setOverride("chatText", c)}
+        />
+        <ColorSetting
+          label={t("settingsPage.myUsername")}
+          current={theme.colors.nameSelf}
+          swatches={NAME_SELF_SWATCHES}
+          onChange={(c) => setOverride("nameSelf", c)}
+        />
+        <ColorSetting
+          label={t("settingsPage.othersNames")}
+          current={theme.colors.nameOther}
+          swatches={NAME_OTHER_SWATCHES}
+          onChange={(c) => setOverride("nameOther", c)}
+        />
+        <ChatPreview>
+          <Stack gap="md">
+            <ChatMessage name={t("settingsPage.previewYourName")} time="12:00" isSelf>
+              {t("settingsPage.previewHello")}
+            </ChatMessage>
+            <ChatMessage name={t("settingsPage.previewOpponent")} time="12:01">
+              {t("settingsPage.previewGG")}
+            </ChatMessage>
+          </Stack>
+        </ChatPreview>
 
-        {/* ── Account ── */}
-        {onLogout && (
-          <Section title={t("settingsPage.account")}>
-            <button
-              onClick={handleLogout}
-              className="flex items-center gap-2 text-sm text-red-400 hover:text-red-300 transition-colors"
-            >
+        <Divider />
+        <Text as="p" bold>{t("settingsPage.background")}</Text>
+        <SettingSelect
+          label={t("settingsPage.patternOverlay")}
+          hint={t("settingsPage.patternOverlayHint")}
+          value={String(theme.pattern.opacity)}
+          options={patternOptions}
+          onChange={(v) => setOverride("patternOpacity", v)}
+        />
+      </Section>
+
+      <Section title={t("settingsPage.notifications")}>
+        <SoundSetting
+          label={t("settingsPage.challengeReceived")}
+          enabled={notifChallengeSound}
+          path={notifChallengeSoundPath}
+          onToggle={setNotifChallengeSound}
+          onPick={() => pickSound(setNotifChallengeSoundPath)}
+          onPlay={() => playSound(notifChallengeSoundPath)}
+          onStop={stopSound}
+        />
+        <Divider />
+        <SoundSetting
+          label={t("settingsPage.mentionInChat")}
+          enabled={notifiAtSound}
+          path={notifAtSoundPath}
+          onToggle={setNotifAtSound}
+          onPick={() => pickSound(setNotifAtSoundPath)}
+          onPlay={() => playSound(notifAtSoundPath)}
+          onStop={stopSound}
+        />
+        <Divider />
+        <SoundSetting
+          label={t("settingsPage.matchWin")}
+          enabled={winSound}
+          path={winSoundPath}
+          onToggle={setWinSound}
+          onPick={() => pickSound(setWinSoundPath)}
+          onPlay={() => playSound(winSoundPath)}
+          onStop={stopSound}
+        />
+      </Section>
+
+      {onLogout && (
+        <Section title={t("settingsPage.account")}>
+          <Row>
+            <Button type="button" onClick={() => void handleLogout()}>
               <LogOut size={14} /> {t("settingsPage.signOut")}
-            </button>
-          </Section>
-        )}
-
-        {/* ── Danger zone ── */}
-        <Section title={t("settingsPage.dangerZone")}>
-          <div className="space-y-2 py-1">
-            <p className="text-xs" style={{ color: "var(--v2-muted)" }}>
-              {t("settingsPage.resetHint")}
-            </p>
-            <button
-              onClick={handleReset}
-              onBlur={() => setResetConfirm(false)}
-              className="text-sm px-3 py-1.5 rounded border transition-colors"
-              style={{
-                borderColor: resetConfirm ? "#ef4444" : "var(--v2-border)",
-                color: resetConfirm ? "#ef4444" : "var(--v2-muted)",
-                background: resetConfirm
-                  ? "rgba(239,68,68,0.1)"
-                  : "var(--v2-hover)",
-              }}
-            >
-              {resetConfirm
-                ? t("settingsPage.resetConfirm")
-                : t("settingsPage.resetAllSettings")}
-            </button>
-          </div>
+            </Button>
+          </Row>
         </Section>
-      </div>
-    </div>
+      )}
+
+      <Section title={t("settingsPage.dangerZone")}>
+        <Text as="p" size="sm" tone="muted">{t("settingsPage.resetHint")}</Text>
+        <Row>
+          <Button
+            type="button"
+            variant={resetConfirm ? "danger" : "secondary"}
+            onClick={() => void handleReset()}
+            onBlur={() => setResetConfirm(false)}
+          >
+            {resetConfirm ? t("settingsPage.resetConfirm") : t("settingsPage.resetAllSettings")}
+          </Button>
+        </Row>
+      </Section>
+    </Page>
   );
 }

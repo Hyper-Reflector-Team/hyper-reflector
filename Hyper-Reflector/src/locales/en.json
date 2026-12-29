@@ -42,18 +42,12 @@
     "register": "Register",
     "withdraw": "Withdraw",
     "youAreRegistered": "You are registered",
-    "registrationClosed": "Registration is closed",
-    "registerFailed": "Could not register. Please try again.",
-    "withdrawFailed": "Could not withdraw. Please try again.",
-    "seedingTitle": "Seeding",
-    "seedingHint": "Drag players to reorder seeds before locking the bracket.",
+    "seedingHint": "This is the seed order. Drag players or type a number to change it.",
     "generateBracket": "Generate bracket",
-    "reseedBracket": "Re-seed bracket",
+    "reseedBracket": "Reset bracket to seeds",
     "startTournament": "Start tournament",
-    "seedingMethod": "Seeding:",
-    "seedByRegistration": "Registration order",
+    "seedByRegistration": "By sign-up order",
     "seedByRating": "By rating",
-    "registrants": "Registrants",
     "noRegistrantsYet": "No one has registered yet.",
     "addMockPlayers": "Add mock players",
     "mockLabel": "Mock",
@@ -87,7 +81,31 @@
     "removePlayer": "Remove {{name}}",
     "reportAsWinner": "Report {{name}} as the winner",
     "deleteTournament": "Delete tournament",
-    "clickAgainToDelete": "Click again to delete"
+    "clickAgainToDelete": "Click again to delete",
+    "formatRoundRobin": "Round robin",
+    "roundRobinLimit": "Round robin allows up to {{max}} players.",
+    "maxParticipantsRange": "Max participants must be from 2 to {{max}}.",
+    "seedingRemakesBracket": "This is the seed order. Changing it or the players makes the bracket again.",
+    "shuffle": "Shuffle",
+    "dragPlayer": "Drag {{name}} to another seed",
+    "seedOf": "Seed of {{name}}",
+    "swapHint": "Drag a player onto another to swap them, until they have played.",
+    "searchPlayers": "Search for a player or type a name",
+    "addWithoutAccount": "Add \"{{name}}\" without an account",
+    "signInToRegister": "Sign in to register",
+    "bracket": "Bracket",
+    "matches": "Matches",
+    "round": "Round {{number}}",
+    "standings": "Standings",
+    "player": "Player",
+    "played": "Played",
+    "wins": "Wins",
+    "losses": "Losses",
+    "sharedFirst": "Shared first place",
+    "copyLink": "Copy web link",
+    "linkCopied": "Link copied",
+    "copyFailed": "Could not copy the link.",
+    "refreshFailed": "Could not refresh. This may be out of date."
   },
   "appV2": {
     "appName": "Hyper Reflector",
@@ -420,6 +438,7 @@
     "afkCount": "AFK ({{count}})"
   },
   "chatPanel": {
+    "send": "Send",
     "accept": "Accept",
     "decline": "Decline",
     "accepted": "Accepted",
@@ -431,6 +450,7 @@
     "charsRemaining": "{{count}} remaining"
   },
   "header": {
+    "lobbies": "Lobbies",
     "status": {
       "connected": "Connected",
       "connecting": "Connecting...",
@@ -492,6 +512,7 @@
     }
   },
   "nav": {
+    "menu": "Main menu",
     "signIn": "Sign in",
     "home": "Home",
     "lobby": "Lobby",
@@ -500,5 +521,9 @@
     "data": "Data",
     "lab": "Lab",
     "settings": "Settings"
+  },
+  "site": {
+    "signOut": "Sign out",
+    "useAppAccount": "Use the same account as in the Hyper Reflector app. New accounts are made in the app."
   }
 }

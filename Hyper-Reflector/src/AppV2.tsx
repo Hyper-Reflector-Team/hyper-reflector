@@ -1,11 +1,13 @@
 import "./styles.css";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import bgImage from "./assets/bgImage.svg";
 import { onAuthStateChanged } from "firebase/auth";
-import { ThemeProvider, useV2Theme } from "./ThemeContext";
-import { NavRail, type Page } from "./components/NavRail";
-import { Header } from "./components/Header";
+import { AppLayout } from "./components/shell/AppLayout";
+import { MainMenu, type Page } from "./components/shell/MainMenu";
+import { NotificationsMenu } from "./components/shell/NotificationsMenu";
+import { RankedMatchPopup } from "./components/shell/RankedMatchPopup";
+import { LobbySidebar } from "./components/lobby/LobbySidebar";
+import { Button, Centered, Row, StatusDot, Text, TiledBackground, UiProvider, type Tone } from "./ui";
 import { LobbyPage } from "./pages/LobbyPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
@@ -20,8 +22,7 @@ import { HomePage } from "./pages/HomePage";
 import { ProfilesPage } from "./pages/ProfilesPage";
 import { PlayerProfilePage } from "./pages/PlayerProfilePage";
 import { LobbySelector } from "./components/LobbySelector";
-import { CountryFlag } from "./components/CountryFlag";
-import { useWebSocket, type RankQueuePendingData } from "./hooks/useWebSocket";
+import { useWebSocket } from "./hooks/useWebSocket";
 import { auth } from "./utils/firebase";
 import api from "./external-api/requests";
 import { useUserStore, useSettingsStore } from "./state/store";
@@ -31,9 +32,15 @@ import {
   ensureDefaultWinSound,
   isTauriEnv,
 } from "./utils/pathSettings";
-import type { V2User } from "./types";
+import type { ConnectionStatus, V2User } from "./types";
 import { getGameName } from "./games";
-import { Check, X } from "lucide-react";
+
+const STATUS_TONE: Record<ConnectionStatus, Tone> = {
+  connected: "good",
+  connecting: "warn",
+  disconnected: "muted",
+  error: "bad",
+};
 
 type AuthState = "loading" | "unauthenticated" | "authenticated";
 
@@ -57,145 +64,8 @@ function mapToV2User(data: any, fallbackEmail?: string | null): V2User {
   };
 }
 
-// ── Ranked queue match-found popup ────────────────────────────────────────────
-
-type RankQueuePopupProps = {
-  data: RankQueuePendingData;
-  onAccept: () => void;
-  onDecline: () => void;
-};
-
-function RankQueuePopup({ data, onAccept, onDecline }: RankQueuePopupProps) {
-  const secondsLeft = Math.max(
-    0,
-    Math.ceil((data.expiresAt - Date.now()) / 1000),
-  );
-  const [countdown, setCountdown] = useState(secondsLeft);
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      setCountdown(
-        Math.max(0, Math.ceil((data.expiresAt - Date.now()) / 1000)),
-      );
-    }, 500);
-    return () => clearInterval(id);
-  }, [data.expiresAt]);
-
-  const pingLabel =
-    data.playerA.ping !== null
-      ? data.playerA.ping === 0
-        ? "< 1 ms"
-        : `${Math.round(data.playerA.ping)} ms`
-      : null;
-
-  function PlayerCard({ p }: { p: RankQueuePendingData["playerA"] }) {
-    return (
-      <div
-        className="flex flex-col items-center gap-1.5 flex-1 px-3 py-3 rounded-lg"
-        style={{ background: "var(--v2-hover)" }}
-      >
-        <CountryFlag code={p.countryCode} className="h-5" />
-        <span
-          className="text-sm font-semibold text-center truncate w-full"
-          style={{ color: "var(--v2-text)" }}
-          title={p.userName}
-        >
-          {p.userName}
-        </span>
-        <span className="text-[11px]" style={{ color: "var(--v2-muted)" }}>
-          {p.accountElo} ELO
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      className="fixed inset-0 flex items-center justify-center z-50"
-      style={{ background: "rgba(0,0,0,0.6)" }}
-    >
-      <div
-        className="w-120 rounded-xl shadow-2xl border overflow-hidden rank-popup-enter"
-        style={{
-          background: "var(--v2-surface)",
-          borderColor: "var(--v2-border)",
-        }}
-      >
-        {/* Title bar */}
-        <div
-          className="px-4 py-3 border-b flex items-center justify-between"
-          style={{
-            borderColor: "var(--v2-border)",
-            background: "var(--v2-hover)",
-          }}
-        >
-          <span
-            className="text-sm font-semibold"
-            style={{ color: "var(--v2-accent)" }}
-          >
-            Match Found!
-          </span>
-          <span
-            className="text-[11px] font-mono tabular-nums"
-            style={{ color: countdown <= 10 ? "#f87171" : "var(--v2-muted)" }}
-          >
-            {countdown}s
-          </span>
-        </div>
-
-        {/* Players */}
-        <div className="flex items-center gap-2 px-4 py-4">
-          <PlayerCard p={data.playerA} />
-          <div className="flex flex-col items-center gap-1 shrink-0">
-            <span
-              className="text-xs font-bold"
-              style={{ color: "var(--v2-muted)" }}
-            >
-              VS
-            </span>
-            {pingLabel && (
-              <span
-                className="text-[10px]"
-                style={{ color: "var(--v2-muted)" }}
-              >
-                {pingLabel}
-              </span>
-            )}
-          </div>
-          <PlayerCard p={data.playerB} />
-        </div>
-
-        {/* Actions */}
-        <div className="flex gap-2 px-4 pb-4">
-          <button
-            onClick={onAccept}
-            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-medium transition-opacity hover:opacity-90"
-            style={{ background: "#34d399", color: "#000" }}
-          >
-            <Check size={14} /> Accept
-          </button>
-          <button
-            onClick={onDecline}
-            className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-medium border transition-opacity hover:opacity-80"
-            style={{
-              background: "var(--v2-hover)",
-              color: "var(--v2-muted)",
-              borderColor: "var(--v2-border)",
-            }}
-          >
-            <X size={14} /> Decline
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── Inner app — has access to ThemeContext ────────────────────────────────────
-
 function AppV2Inner() {
   const { t } = useTranslation();
-  const { vars } = useV2Theme();
 
   const [authState, setAuthState] = useState<AuthState>("loading");
   const [authView, setAuthView] = useState<"login" | "signup" | "guest" | "offline">("login");
@@ -227,7 +97,6 @@ function AppV2Inner() {
     tournamentChangeSignals,
     sendTournamentSubscribe,
     sendTournamentUnsubscribe,
-    notifyTournamentChanged,
     isInMatch,
     isRankQueued,
     rankQueuePending,
@@ -410,40 +279,24 @@ function AppV2Inner() {
       }
     : null;
 
-  // CSS vars applied here cascade to every child via inheritance
+  const isOffline = status === "disconnected" || status === "error";
+  const challengeNotifications = Object.values(allLobbyMessages)
+    .flat()
+    .filter((m) => m.role === "challenge" && m.challengeOpponentId === effectiveUser?.uid);
+
   return (
-    <div
-      className="relative h-screen overflow-hidden v2-animated-bg"
-      style={
-        {
-          ...(vars as unknown as React.CSSProperties),
-          "--v2-bg-image": `url(${bgImage})`,
-          backgroundColor: vars["--v2-bg"],
-          color: vars["--v2-text"],
-        } as React.CSSProperties
-      }
-    >
+    <TiledBackground>
       {authState === "loading" && (
-        <div className="h-full flex items-center justify-center">
-          <div className="text-center space-y-2">
-            <p
-              className="font-bold text-lg"
-              style={{ color: "var(--v2-accent)" }}
-            >
-              {t("appV2.appName")}
-            </p>
-            <p
-              className="text-sm animate-pulse"
-              style={{ color: "var(--v2-muted)" }}
-            >
-              {t("appV2.loading")}
-            </p>
+        <Centered>
+          <div style={{ textAlign: "center" }}>
+            <Text as="p" size="lg" bold>{t("appV2.appName")}</Text>
+            <Text as="p" tone="muted">{t("appV2.loading")}</Text>
           </div>
-        </div>
+        </Centered>
       )}
 
       {authState === "unauthenticated" && (
-        <div className="h-full">
+        <>
           {authView === "signup" && <SignupPage onBack={() => setAuthView("login")} />}
           {authView === "guest" && <GuestPlayPage onBack={() => setAuthView("login")} />}
           {authView === "offline" && <OfflinePage onSignIn={() => setAuthView("login")} />}
@@ -454,138 +307,126 @@ function AppV2Inner() {
               onUseOffline={() => setAuthView("offline")}
             />
           )}
-        </div>
+        </>
       )}
 
       {authState === "authenticated" && (
-        <div className="flex h-full">
-          <NavRail currentPage={page} onNavigate={handleNavigate} />
-
-          {/* Disconnection warning banner */}
-          {(status === "disconnected" || status === "error") && (
-            <div
-              className="fixed top-0 left-0 right-0 z-50 flex items-center justify-center gap-2 py-1.5 text-xs font-medium"
-              style={{
-                background: isReconnecting ? "#78350f" : "#7f1d1d",
-                color: "#fef3c7",
-              }}
-            >
-              <span
-                className="w-1.5 h-1.5 rounded-full"
-                style={{
-                  background: isReconnecting ? "#fbbf24" : "#f87171",
-                  animation: isReconnecting ? "pulse 1.5s infinite" : "none",
-                }}
-              />
-              {isReconnecting
-                ? t("appV2.reconnecting")
-                : t("appV2.disconnected")}
-            </div>
-          )}
-
-          <div className="flex-1 flex flex-col overflow-hidden">
-            <Header
-              onToggleRankQueued={handleSetIsRankQueued}
+        <AppLayout
+          menu={
+            <MainMenu currentPage={page} onNavigate={handleNavigate}>
+              <Row role="status">
+                <StatusDot
+                  tone={isReconnecting ? "warn" : STATUS_TONE[status]}
+                  pulsing={status === "connecting" || isReconnecting}
+                />
+                <Text size="sm" tone={isOffline ? "bad" : "muted"}>
+                  {isOffline
+                    ? isReconnecting
+                      ? t("appV2.reconnecting")
+                      : t("appV2.disconnected")
+                    : t(`header.status.${status}`)}
+                </Text>
+              </Row>
+              {effectiveUser?.uid && (
+                <>
+                  <NotificationsMenu
+                    notifications={challengeNotifications}
+                    muted={notifMuted}
+                    isAfk={isAfk}
+                    onAccept={handleAcceptChallenge}
+                    onDecline={handleDeclineChallenge}
+                    onToggleMute={() => setNotifMuted(!notifMuted)}
+                    onToggleAfk={handleToggleAfk}
+                  />
+                  <Button type="button" onClick={() => handleViewProfile(effectiveUser.uid)}>
+                    {t("header.profile")}
+                  </Button>
+                </>
+              )}
+            </MainMenu>
+          }
+          sidebar={
+            <LobbySidebar
+              lobbies={lobbyList}
               subscribedLobbyIds={subscribedLobbyIds}
-              privateLobbyIds={lobbyList.filter(l => l.isPrivate).map(l => l.name)}
               activeLobbyId={activeLobbyId}
               allLobbyMessages={allLobbyMessages}
-              onSelectLobby={(id) => {
+              onSelect={(id) => {
                 setActiveLobbyId(id);
                 setPage("lobby");
               }}
-              onCloseLobby={unsubscribeLobby}
-              onAddLobby={() => setLobbySelectorOpen(true)}
-              onReorderLobbies={reorderLobbies}
-              status={status}
-              currentUser={effectiveUser}
-              onViewProfile={handleViewProfile}
-              notifications={(
-                Object.values(
-                  allLobbyMessages,
-                ) as import("./types").V2Message[][]
-              )
-                .flat()
-                .filter(
-                  (m) =>
-                    m.role === "challenge" &&
-                    m.challengeOpponentId === effectiveUser?.uid,
-                )}
-              onAcceptNotification={handleAcceptChallenge}
-              onDeclineNotification={handleDeclineChallenge}
-              notifMuted={notifMuted}
-              onToggleNotifMuted={() => setNotifMuted(!notifMuted)}
-              isAfk={isAfk}
-              onToggleAfk={handleToggleAfk}
+              onLeave={unsubscribeLobby}
+              onAdd={() => setLobbySelectorOpen(true)}
+              onReorder={reorderLobbies}
               rankQueueGame={getGameName(rankQueueGame)}
+              isRankQueued={isRankQueued}
               isInMatch={isInMatch}
+              onToggleRankQueued={handleSetIsRankQueued}
             />
-
-            <main className="flex-1 overflow-hidden">
-              {page === "lobby" && (
-                <LobbyPage
-                  messages={messages}
-                  lobbyUsers={lobbyUsers}
-                  currentUser={effectiveUser}
-                  lobbyGame={
-                    lobbyList.find((l) => l.name === activeLobbyId)?.gameName
-                  }
-                  lobbyPassword={lobbyPasswords[activeLobbyId]}
-                  onSendMessage={sendMessage}
-                  onViewProfile={handleViewProfile}
-                  onChallenge={handleChallenge}
-                  challengeDisabled={isInMatch || isRankQueued}
-                  onAcceptChallenge={handleAcceptChallenge}
-                  onDeclineChallenge={handleDeclineChallenge}
-                  measuringUids={measuringUids}
-                  unreachableUids={unreachableUids}
-                  onMeasurePing={measurePingNow}
-                  onSpectateMatch={activeLobbyId.trim().toLowerCase() === 'debug' ? handleSpectateMatch : undefined}
-                />
-              )}
-              {page === "home" && <HomePage currentUser={user} />}
-              {page === "code" && <CodeMatchPage codeMatch={codeMatch} isInMatch={isInMatch} />}
-              {page === "lab" && <LabPage />}
-              {page === "data" && <DataPage />}
-              {page === "settings" && (
-                <SettingsPage
-                  onLogout={handleLogout}
-                />
-              )}
-              {page === "profiles" &&
-                (viewingProfileId ? (
-                  <PlayerProfilePage
-                    profileUid={viewingProfileId}
-                    currentUser={user}
-                    onBack={() => setViewingProfileId(null)}
-                    onUserUpdated={(updated) => {
-                      setUser((prev) => (prev ? { ...prev, ...updated } : prev))
-                    }}
-                    onNavigateToProfile={(uid) => setViewingProfileId(uid)}
-                  />
-                ) : (
-                  <ProfilesPage
-                    currentUser={user}
-                    onViewProfile={handleViewProfile}
-                  />
-                ))}
-              {page === "pools" && (
-                <TournamentPage
-                  currentUser={effectiveUser}
-                  liveUpdates={{
-                    tournamentChangeSignals,
-                    sendTournamentSubscribe,
-                    sendTournamentUnsubscribe,
-                    notifyTournamentChanged,
-                  }}
-                />
-              )}
-            </main>
-          </div>
-        </div>
+          }
+        >
+          {page === "lobby" && (
+            <LobbyPage
+              lobbyName={activeLobbyId}
+              messages={messages}
+              lobbyUsers={lobbyUsers}
+              currentUser={effectiveUser}
+              lobbyGame={
+                lobbyList.find((l) => l.name === activeLobbyId)?.gameName
+              }
+              lobbyPassword={lobbyPasswords[activeLobbyId]}
+              onSendMessage={sendMessage}
+              onViewProfile={handleViewProfile}
+              onChallenge={handleChallenge}
+              challengeDisabled={isInMatch || isRankQueued}
+              onAcceptChallenge={handleAcceptChallenge}
+              onDeclineChallenge={handleDeclineChallenge}
+              measuringUids={measuringUids}
+              unreachableUids={unreachableUids}
+              onMeasurePing={measurePingNow}
+              onSpectateMatch={activeLobbyId.trim().toLowerCase() === 'debug' ? handleSpectateMatch : undefined}
+            />
+          )}
+          {page === "home" && <HomePage currentUser={user} />}
+          {page === "code" && <CodeMatchPage codeMatch={codeMatch} isInMatch={isInMatch} />}
+          {page === "lab" && <LabPage />}
+          {page === "data" && <DataPage />}
+          {page === "settings" && (
+            <SettingsPage
+              onLogout={handleLogout}
+            />
+          )}
+          {page === "profiles" &&
+            (viewingProfileId ? (
+              <PlayerProfilePage
+                profileUid={viewingProfileId}
+                currentUser={user}
+                onBack={() => setViewingProfileId(null)}
+                onUserUpdated={(updated) => {
+                  setUser((prev) => (prev ? { ...prev, ...updated } : prev))
+                }}
+                onNavigateToProfile={(uid) => setViewingProfileId(uid)}
+              />
+            ) : (
+              <ProfilesPage
+                currentUser={user}
+                onViewProfile={handleViewProfile}
+              />
+            ))}
+          {page === "pools" && (
+            <TournamentPage
+              currentUser={effectiveUser}
+              liveUpdates={{
+                tournamentChangeSignals,
+                sendTournamentSubscribe,
+                sendTournamentUnsubscribe,
+                connected: status === "connected",
+              }}
+            />
+          )}
+        </AppLayout>
       )}
 
-      {/* Lobby selector modal */}
       {lobbySelectorOpen && (
         <LobbySelector
           lobbies={lobbyList}
@@ -599,9 +440,8 @@ function AppV2Inner() {
         />
       )}
 
-      {/* Ranked queue match-found popup */}
       {rankQueuePending && (
-        <RankQueuePopup
+        <RankedMatchPopup
           data={rankQueuePending}
           onAccept={() =>
             void rankQueueAccept(
@@ -614,16 +454,14 @@ function AppV2Inner() {
           }
         />
       )}
-    </div>
+    </TiledBackground>
   );
 }
 
-// ── Root export — provides theme context ──────────────────────────────────────
-
 export default function AppV2() {
   return (
-    <ThemeProvider>
+    <UiProvider>
       <AppV2Inner />
-    </ThemeProvider>
+    </UiProvider>
   );
 }

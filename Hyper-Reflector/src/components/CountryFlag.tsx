@@ -1,4 +1,4 @@
-import '/node_modules/flag-icons/css/flag-icons.min.css'
+import 'flag-icons/css/flag-icons.min.css'
 
 // Uses Intl.DisplayNames to resolve a 2-letter ISO 3166-1 alpha-2 code to a
 // full English country name for the tooltip. Falls back to the raw code.

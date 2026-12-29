@@ -6,6 +6,8 @@ import { auth } from '../utils/firebase'
 import api from '../external-api/requests'
 import { validateName } from '../utils/validation'
 import i18n from '../i18n'
+import { FormCard } from '../components/FormCard'
+import { Button, ErrorText, Field, Input, PasswordInput, Stack, Text } from '../ui'
 
 type SignupPageProps = {
   onBack: () => void
@@ -63,151 +65,64 @@ export function SignupPage({ onBack }: SignupPageProps) {
     }
   }
 
-  const inputStyle = (invalid = false) => ({
-    background: 'var(--v2-hover)',
-    borderColor: invalid ? '#f87171' : 'var(--v2-border)',
-    color: 'var(--v2-text)',
-  })
+  const required = (key: string) => <span>{t(key)} <Text tone="bad">*</Text></span>
 
-  const nameInvalid = !!nameWarning
-  const canSubmit = form.name.trim() && !nameInvalid && form.email.trim() && form.pass && form.repass && !loading
+  const canSubmit =
+    form.name.trim() && !nameWarning && form.email.trim() && form.pass && form.repass && !loading
 
   return (
-    <div className="h-full flex items-center justify-center overflow-y-auto py-6">
-      <div
-        className="rounded-xl p-8 w-96 shadow-xl border"
-        style={{ background: 'var(--v2-surface)', borderColor: 'var(--v2-border)' }}
-      >
-        <button
-          onClick={onBack}
-          className="text-xs mb-4 transition-colors block"
-          style={{ color: 'var(--v2-accent)' }}
-          onMouseEnter={e => (e.currentTarget.style.opacity = '0.7')}
-          onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
-        >
-          {t('signupPage.backToSignIn')}
-        </button>
-
-        <h1 className="text-xl font-bold mb-1" style={{ color: 'var(--v2-accent)' }}>
-          {t('signupPage.title')}
-        </h1>
-        <p className="text-sm mb-6" style={{ color: 'var(--v2-muted)' }}>
-          {t('signupPage.subtitle')}
-        </p>
-
-        {error && (
-          <div className="mb-4 px-3 py-2 bg-red-900/40 border border-red-700 rounded text-red-300 text-sm">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-          {/* Display name */}
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium" style={{ color: 'var(--v2-muted)' }}>
-              {t('signupPage.displayName')} <span className="text-red-400">*</span>
-            </label>
-            <input
-              autoFocus
-              type="text"
-              value={form.name}
-              maxLength={16}
-              placeholder={t('signupPage.displayNamePlaceholder')}
-              disabled={loading}
-              onChange={e => { update('name', e.target.value); handleValidateName(e.target.value) }}
-              className="rounded px-3 py-2 text-sm border outline-none transition-colors disabled:opacity-50"
-              style={inputStyle(nameInvalid)}
-              onFocus={e => (e.currentTarget.style.borderColor = nameInvalid ? '#f87171' : 'var(--v2-accent)')}
-              onBlur={e => (e.currentTarget.style.borderColor = nameInvalid ? '#f87171' : 'var(--v2-border)')}
-            />
-            <p className="text-xs" style={{ color: nameWarning ? '#f87171' : 'var(--v2-muted)' }}>
-              {nameWarning || t('signupPage.displayNameHint')}
-            </p>
-          </div>
-
-          {/* Email */}
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium" style={{ color: 'var(--v2-muted)' }}>
-              {t('signupPage.email')} <span className="text-red-400">*</span>
-            </label>
-            <input
-              type="email"
-              value={form.email}
-              maxLength={50}
-              placeholder={t('signupPage.emailPlaceholder')}
-              disabled={loading}
-              onChange={e => update('email', e.target.value)}
-              className="rounded px-3 py-2 text-sm border outline-none transition-colors disabled:opacity-50"
-              style={inputStyle()}
-              onFocus={e => (e.currentTarget.style.borderColor = 'var(--v2-accent)')}
-              onBlur={e => (e.currentTarget.style.borderColor = 'var(--v2-border)')}
-            />
-          </div>
-
-          {/* Password */}
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium" style={{ color: 'var(--v2-muted)' }}>
-              {t('signupPage.password')} <span className="text-red-400">*</span>
-            </label>
-            <div className="relative">
-              <input
-                type={showPass ? 'text' : 'password'}
-                value={form.pass}
-                maxLength={160}
-                placeholder="••••••••"
-                disabled={loading}
-                onChange={e => update('pass', e.target.value)}
-                className="w-full rounded px-3 py-2 pr-16 text-sm border outline-none transition-colors disabled:opacity-50"
-                style={inputStyle()}
-                onFocus={e => (e.currentTarget.style.borderColor = 'var(--v2-accent)')}
-                onBlur={e => (e.currentTarget.style.borderColor = 'var(--v2-border)')}
-              />
-              <button
-                type="button"
-                tabIndex={-1}
-                onClick={() => setShowPass(p => !p)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-xs px-1 transition-colors"
-                style={{ color: 'var(--v2-muted)' }}
-                onMouseEnter={e => (e.currentTarget.style.color = 'var(--v2-text)')}
-                onMouseLeave={e => (e.currentTarget.style.color = 'var(--v2-muted)')}
-              >
-                {showPass ? t('signupPage.hide') : t('signupPage.show')}
-              </button>
-            </div>
-            <p className="text-xs" style={{ color: 'var(--v2-muted)' }}>{t('signupPage.passwordHint')}</p>
-          </div>
-
-          {/* Confirm password */}
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium" style={{ color: 'var(--v2-muted)' }}>
-              {t('signupPage.confirmPassword')} <span className="text-red-400">*</span>
-            </label>
-            <input
-              type={showPass ? 'text' : 'password'}
-              value={form.repass}
-              maxLength={160}
-              placeholder="••••••••"
-              disabled={loading}
-              onChange={e => update('repass', e.target.value)}
-              className="rounded px-3 py-2 text-sm border outline-none transition-colors disabled:opacity-50"
-              style={inputStyle()}
-              onFocus={e => (e.currentTarget.style.borderColor = 'var(--v2-accent)')}
-              onBlur={e => (e.currentTarget.style.borderColor = 'var(--v2-border)')}
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className="mt-1 rounded py-2 font-medium text-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            style={{ background: 'var(--v2-accent)', color: 'var(--v2-accent-fg)' }}
-            onMouseEnter={e => { if (!loading) e.currentTarget.style.background = 'var(--v2-accent-hover)' }}
-            onMouseLeave={e => (e.currentTarget.style.background = 'var(--v2-accent)')}
-          >
-            {loading ? t('signupPage.creatingAccount') : t('signupPage.title')}
-          </button>
-        </form>
-      </div>
-    </div>
+    <FormCard title={t('signupPage.title')} subtitle={t('signupPage.subtitle')} width={400}>
+      <ErrorText>{error}</ErrorText>
+      <Stack as="form" gap="md" onSubmit={handleSubmit}>
+        <Field label={required('signupPage.displayName')} hint={t('signupPage.displayNameHint')} error={nameWarning}>
+          <Input
+            autoFocus
+            value={form.name}
+            maxLength={16}
+            placeholder={t('signupPage.displayNamePlaceholder')}
+            disabled={loading}
+            aria-invalid={!!nameWarning}
+            onChange={e => { update('name', e.target.value); handleValidateName(e.target.value) }}
+          />
+        </Field>
+        <Field label={required('signupPage.email')}>
+          <Input
+            type="email"
+            value={form.email}
+            maxLength={50}
+            placeholder={t('signupPage.emailPlaceholder')}
+            disabled={loading}
+            onChange={e => update('email', e.target.value)}
+          />
+        </Field>
+        <Field label={required('signupPage.password')} hint={t('signupPage.passwordHint')}>
+          <PasswordInput
+            showLabel={t('signupPage.show')}
+            hideLabel={t('signupPage.hide')}
+            visible={showPass}
+            onVisibleChange={setShowPass}
+            value={form.pass}
+            maxLength={160}
+            placeholder="••••••••"
+            disabled={loading}
+            onChange={e => update('pass', e.target.value)}
+          />
+        </Field>
+        <Field label={required('signupPage.confirmPassword')}>
+          <Input
+            type={showPass ? 'text' : 'password'}
+            value={form.repass}
+            maxLength={160}
+            placeholder="••••••••"
+            disabled={loading}
+            onChange={e => update('repass', e.target.value)}
+          />
+        </Field>
+        <Button type="submit" variant="primary" block disabled={!canSubmit}>
+          {loading ? t('signupPage.creatingAccount') : t('signupPage.title')}
+        </Button>
+      </Stack>
+      <Button type="button" variant="link" onClick={onBack}>{t('signupPage.backToSignIn')}</Button>
+    </FormCard>
   )
 }

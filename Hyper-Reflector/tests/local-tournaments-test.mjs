@@ -34,11 +34,11 @@ const fails = async (result, message) => assert.match((await result).error ?? 'n
 async function setUp(count, format = 'single-elim', storage = memory()) {
   const source = createLocalTournaments(storage)
   const { tournament } = await ok(source.create({ ...details, format }))
-  for (let i = 1; i <= count; i++) await ok(source.addPlayer(tournament.id, `P${i}`))
+  for (let i = 1; i <= count; i++) await ok(source.addPlayer(tournament.id, { name: `P${i}` }))
   return { source, storage, id: tournament.id }
 }
-const matchesOf = async (source, id) => (await ok(source.matches(id))).matches
-const statusOf = async (source, id) => (await ok(source.get(id))).tournament.status
+const matchesOf = async (source, id) => (await ok(source.view(id))).matches
+const statusOf = async (source, id) => (await ok(source.view(id))).tournament.status
 
 async function playOut(storage, id, pickWinner) {
   for (;;) {
@@ -51,7 +51,7 @@ async function playOut(storage, id, pickWinner) {
 }
 
 test('tournaments of every size play to the end, reopened from storage before each result', async () => {
-  const sizes = [...Array.from({ length: 16 }, (_, i) => [i + 2, 'single-elim']), [4, 'double-elim'], [8, 'double-elim'], [16, 'double-elim']]
+  const sizes = [...Array.from({ length: 16 }, (_, i) => [i + 2, 'single-elim']), ...[3, 4, 5, 6, 7, 8, 13, 16].map(n => [n, 'double-elim'])]
   for (const [count, format] of sizes) {
     for (const pick of [m => m.slot1.uid, m => m.slot2.uid]) {
       const { source, storage, id } = await setUp(count, format)
@@ -79,18 +79,23 @@ test('undoing the final reopens the tournament and allows another winner', async
 
 test('player rules', async () => {
   const { source, id } = await setUp(2)
-  await fails(source.addPlayer(id, '  '), /Enter a player name/)
-  await fails(source.addPlayer(id, ' p1 '), /already in/)
-  await fails(source.addPlayer(id, 'x'.repeat(33)), /up to 32/)
-  await ok(source.addPlayer(id, 'ウメハラ'))
+  await fails(source.addPlayer(id, { name: '  ' }), /Enter a player name/)
+  await fails(source.addPlayer(id, { name: ' p1 ' }), /already in/)
+  await fails(source.addPlayer(id, { name: 'x'.repeat(33) }), /up to 32/)
+  await ok(source.addPlayer(id, { name: 'ウメハラ' }))
   await fails(source.update(id, { maxParticipants: 2 }), /too low/)
   await ok(source.update(id, { maxParticipants: 3 }))
-  await fails(source.addPlayer(id, 'P9'), /full/)
-  const { registrations } = await ok(source.registrations(id))
+  await fails(source.addPlayer(id, { name: 'P9' }), /full/)
+  const { registrations } = await ok(source.view(id))
   await ok(source.removePlayer(id, registrations[0].uid))
   await ok(source.generateBracket(id))
-  await fails(source.addPlayer(id, 'P9'), /before the bracket/)
-  await fails(source.removePlayer(id, registrations[1].uid), /before the bracket/)
+  await ok(source.addPlayer(id, { name: 'P9' }))
+  assert.strictEqual((await matchesOf(source, id)).length, 3)
+  await ok(source.removePlayer(id, registrations[1].uid))
+  assert.strictEqual((await matchesOf(source, id)).length, 1)
+  await ok(source.start(id))
+  await fails(source.addPlayer(id, { name: 'P10' }), /before the tournament starts/)
+  await fails(source.removePlayer(id, registrations[2].uid), /before the tournament starts/)
 })
 
 test('pause, resume, cancel and swapping players', async () => {
@@ -110,8 +115,33 @@ test('pause, resume, cancel and swapping players', async () => {
   await fails(source.resume(id), /cancelled/)
 })
 
-test('too few players, and double elimination sizes', async () => {
-  for (const [count, format, message] of [[1, 'single-elim', /At least 2/], [3, 'double-elim', /at least 4/], [5, 'double-elim', /power-of-2/]]) {
+test('manual seeds decide the bracket, before and after it is made', async () => {
+  const { source, id } = await setUp(4)
+  const uids = (await ok(source.view(id))).registrations.map(r => r.uid)
+  const firstRound = async () => (await matchesOf(source, id)).filter(m => m.round === 1).map(m => [m.slot1.uid, m.slot2.uid])
+  await ok(source.setSeeds(id, [...uids].reverse()))
+  await ok(source.generateBracket(id))
+  assert.deepStrictEqual(await firstRound(), [[uids[3], uids[0]], [uids[2], uids[1]]])
+  await ok(source.setSeeds(id, uids))
+  assert.deepStrictEqual(await firstRound(), [[uids[0], uids[3]], [uids[1], uids[2]]])
+  await ok(source.swapPlayers(id, uids[0], uids[1]))
+  assert.deepStrictEqual(await firstRound(), [[uids[1], uids[3]], [uids[0], uids[2]]])
+  await ok(source.start(id))
+  await fails(source.setSeeds(id, uids), /before the tournament starts/)
+})
+
+test('round robin ends when everyone has played everyone', async () => {
+  const { source, storage, id } = await setUp(5, 'round-robin')
+  await ok(source.start(id))
+  await playOut(storage, id, m => m.slot1.uid)
+  const matches = await matchesOf(source, id)
+  assert.strictEqual(matches.length, 10)
+  await ok(source.revertMatch(id, matches[0].id))
+  assert.strictEqual(await statusOf(source, id), 'in_progress')
+})
+
+test('too few players', async () => {
+  for (const [count, format, message] of [[1, 'single-elim', /at least 2/], [2, 'double-elim', /at least 3/], [1, 'round-robin', /at least 2/]]) {
     const { source, id } = await setUp(count, format)
     await fails(source.start(id), message)
     assert.strictEqual(await statusOf(source, id), 'registration_open')
@@ -123,7 +153,7 @@ test('deleting removes only that tournament', async () => {
   const other = (await ok(source.create({ ...details, name: 'Other', format: 'single-elim' }))).tournament
   await ok(source.remove(id))
   assert.deepStrictEqual((await ok(createLocalTournaments(storage).list(null))).tournaments.map(t => t.id), [other.id])
-  await fails(source.get(id), /not found/)
+  await fails(source.view(id), /not found/)
 })
 
 test('unreadable or full storage gives an error and keeps what was saved', async () => {
@@ -138,7 +168,7 @@ test('unreadable or full storage gives an error and keeps what was saved', async
   const { storage, id } = await setUp(2)
   const saved = storage.getItem(LOCAL_TOURNAMENTS_KEY)
   storage.setItem = () => { throw new Error('QuotaExceededError') }
-  await fails(createLocalTournaments(storage).addPlayer(id, 'P3'), /storage may be full/)
+  await fails(createLocalTournaments(storage).addPlayer(id, { name: 'P3' }), /storage may be full/)
   assert.strictEqual(storage.getItem(LOCAL_TOURNAMENTS_KEY), saved)
 })
 
@@ -154,17 +184,19 @@ test('brackets match the backend', { skip: !existsSync(backendEngine) && 'backen
   }
   const random = list => list[Math.floor(Math.random() * list.length)]
   for (let run = 0; run < 400; run++) {
-    const format = random(['single-elim', 'double-elim'])
+    const format = random(['single-elim', 'double-elim', 'round-robin'])
     const players = Array.from({ length: 1 + Math.floor(Math.random() * 17) }, (_, i) => ({ uid: `p${i}`, userName: `P${i}` }))
     let matches = both('generateBracket', players, format)?.matches
     for (let step = 0; matches && step < 60; step++) {
       const match = random(matches)
-      const action = random(['report', 'report', 'report', 'assign', 'revert'])
+      const action = random(['report', 'report', 'report', 'assign', 'swap', 'revert'])
       const result =
         action === 'report' ? both('advanceMatch', matches, match.id, random([match.slot1, match.slot2])?.uid)
         : action === 'assign' ? both('assignSlot', matches, match.id, random([1, 2]), random([...players, null]))
+        : action === 'swap' ? both('swapPlayers', matches, random(players).uid, random(players).uid)
         : both('revertMatch', matches, match.id)
       matches = result?.matches ?? matches
+      if (format === 'round-robin') both('getStandings', matches)
     }
   }
 })

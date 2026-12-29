@@ -1,0 +1,39 @@
+import styled from '@emotion/styled'
+import { ownProps } from '../theme/ownProps'
+
+export const Panel = styled('section', ownProps('clear'))<{ clear?: boolean }>`
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: ${({ theme, clear }) => (clear ? 'transparent' : theme.colors.panel)};
+  border: 1px solid ${({ theme }) => theme.colors.border};
+  border-radius: ${({ theme }) => theme.radius.lg};
+`
+
+export const PanelHeader = styled.header`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: ${({ theme }) => theme.space.sm};
+  min-height: 40px;
+  padding: 0 ${({ theme }) => theme.space.md};
+  background: ${({ theme }) => theme.colors.panel};
+  font-weight: ${({ theme }) => theme.font.weight.bold};
+`
+
+export const PanelBody = styled.div`
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: ${({ theme }) => theme.space.md};
+`
+
+export const PanelFooter = styled.footer`
+  display: flex;
+  align-items: center;
+  gap: ${({ theme }) => theme.space.sm};
+  padding: ${({ theme }) => theme.space.md};
+  background: ${({ theme }) => theme.colors.panel};
+`

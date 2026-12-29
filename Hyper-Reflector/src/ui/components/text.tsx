@@ -1,0 +1,43 @@
+import styled from '@emotion/styled'
+import type { UiTheme } from '../theme/createTheme'
+import { ownProps } from '../theme/ownProps'
+
+export type Tone = 'text' | 'muted' | 'accent' | 'good' | 'warn' | 'bad' | 'chatText' | 'nameSelf' | 'nameOther'
+type TextProps = {
+  tone?: Tone
+  size?: keyof UiTheme['font']['size']
+  bold?: boolean
+  mono?: boolean
+  /** Keeps the text on one line and ends it with an ellipsis. */
+  truncate?: boolean
+}
+
+export const Text = styled('span', ownProps('tone', 'size', 'bold', 'mono', 'truncate'))<TextProps>`
+  margin: 0;
+  min-width: 0;
+  color: ${({ theme, tone = 'text' }) => theme.colors[tone]};
+  font-size: ${({ theme, size = 'md' }) => theme.font.size[size]};
+  font-weight: ${({ theme, bold }) => theme.font.weight[bold ? 'bold' : 'normal']};
+  ${({ mono }) => mono && 'font-family: ui-monospace, Consolas, monospace; overflow-wrap: anywhere;'}
+  ${({ truncate }) => truncate && 'overflow: hidden; text-overflow: ellipsis; white-space: nowrap;'}
+`
+
+export const Heading = styled.h2`
+  margin: 0;
+  font-size: ${({ theme }) => theme.font.size.lg};
+  font-weight: ${({ theme }) => theme.font.weight.bold};
+  line-height: 1.25;
+`
+
+export const Badge = styled('span', ownProps('tone'))<{ tone?: Tone }>`
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border: 1px solid currentColor;
+  border-radius: ${({ theme }) => theme.radius.sm};
+  color: ${({ theme, tone = 'muted' }) => theme.colors[tone]};
+  font-size: ${({ theme }) => theme.font.size.xs};
+  line-height: 1.35;
+  white-space: nowrap;
+`

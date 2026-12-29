@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { NavRail, type Page } from '../components/NavRail'
+import { AppLayout } from '../components/shell/AppLayout'
+import { MainMenu, type Page } from '../components/shell/MainMenu'
 import { LabPage } from './LabPage'
 import { SettingsPage } from './SettingsPage'
 import { TournamentPage } from './TournamentPage'
@@ -10,13 +11,10 @@ export function OfflinePage({ onSignIn }: { onSignIn: () => void }) {
   const [page, setPage] = useState<Page>('lab')
 
   return (
-    <div className="flex h-full">
-      <NavRail currentPage={page} onNavigate={setPage} pages={OFFLINE_PAGES} onSignIn={onSignIn} />
-      <main className="flex-1 overflow-hidden">
-        {page === 'lab' && <LabPage />}
-        {page === 'pools' && <TournamentPage currentUser={null} />}
-        {page === 'settings' && <SettingsPage />}
-      </main>
-    </div>
+    <AppLayout menu={<MainMenu currentPage={page} onNavigate={setPage} pages={OFFLINE_PAGES} onSignIn={onSignIn} />}>
+      {page === 'lab' && <LabPage />}
+      {page === 'pools' && <TournamentPage currentUser={null} />}
+      {page === 'settings' && <SettingsPage />}
+    </AppLayout>
   )
 }

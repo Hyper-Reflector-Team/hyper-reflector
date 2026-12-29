@@ -2,6 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CountryFlag } from "./CountryFlag";
 import rawCountries from "flag-icons/country.json";
+import styled from "@emotion/styled";
+import { X } from "lucide-react";
+import { IconButton, Input, ListButton, Popover, Row, Stack, Text } from "../ui";
+
+const Wrap = styled.div`
+  position: relative;
+  width: 200px;
+`;
 
 type Country = { code: string; name: string };
 
@@ -63,14 +71,12 @@ export function CountryPicker({
   const displayValue = selectedCountry && !open ? selectedCountry.name : query;
 
   return (
-    <div ref={containerRef} className="relative">
-      <div
-        className="flex items-center gap-1.5 rounded border px-2 py-1 min-w-[148px]"
-        style={{ background: "var(--v2-hover)", borderColor: "var(--v2-border)" }}
-      >
+    <Wrap ref={containerRef}>
+      <Row gap="xs">
         {selectedCountry && <CountryFlag code={selectedCountry.code} />}
-        <input
+        <Input
           type="text"
+          aria-label={resolvedPlaceholder}
           placeholder={resolvedPlaceholder}
           value={displayValue}
           onFocus={() => {
@@ -78,63 +84,46 @@ export function CountryPicker({
             setQuery("");
           }}
           onChange={(e) => setQuery(e.target.value)}
-          className="text-xs outline-none bg-transparent flex-1 min-w-0"
-          style={{ color: "var(--v2-text)" }}
         />
         {value && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
+          <IconButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-label={t("profilesPage.clear")}
+            onClick={() => {
               onClear();
               setQuery("");
             }}
-            className="text-xs leading-none shrink-0"
-            style={{ color: "var(--v2-muted)" }}
           >
-            ×
-          </button>
+            <X size={13} />
+          </IconButton>
         )}
-      </div>
+      </Row>
       {open && (
-        <div
-          className="absolute top-full left-0 mt-1 z-20 rounded border w-52 overflow-hidden"
-          style={{
-            background: "var(--v2-surface)",
-            borderColor: "var(--v2-border)",
-            boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
-          }}
-        >
-          <div className="max-h-44 overflow-y-auto">
-            {filtered.length === 0 ? (
-              <p className="px-3 py-2 text-xs" style={{ color: "var(--v2-muted)" }}>
-                {t("countryPicker.noResults")}
-              </p>
-            ) : (
-              filtered.map((c) => (
-                <button
-                  key={c.code}
-                  className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs"
-                  style={{ color: "var(--v2-text)" }}
-                  onMouseEnter={(e) =>
-                    (e.currentTarget.style.background = "var(--v2-hover)")
-                  }
-                  onMouseLeave={(e) =>
-                    (e.currentTarget.style.background = "transparent")
-                  }
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    onChange(c.code);
-                    setOpen(false);
-                  }}
-                >
-                  <CountryFlag code={c.code} />
-                  {c.name}
-                </button>
-              ))
+        <Popover style={{ top: "calc(100% + 4px)", left: 0, width: 220 }}>
+          <Stack scroll gap="none" pad="xs" style={{ maxHeight: 200 }}>
+            {filtered.length === 0 && (
+              <Text as="p" size="sm" tone="muted" style={{ padding: 8 }}>{t("countryPicker.noResults")}</Text>
             )}
-          </div>
-        </div>
+            {filtered.map((c) => (
+              <ListButton
+                key={c.code}
+                type="button"
+                style={{ justifyContent: "flex-start" }}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onChange(c.code);
+                  setOpen(false);
+                }}
+              >
+                <CountryFlag code={c.code} />
+                <Text truncate size="sm">{c.name}</Text>
+              </ListButton>
+            ))}
+          </Stack>
+        </Popover>
       )}
-    </div>
+    </Wrap>
   );
 }

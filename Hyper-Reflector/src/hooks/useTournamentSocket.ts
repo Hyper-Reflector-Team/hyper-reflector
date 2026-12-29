@@ -1,45 +1,26 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 
 export type TournamentSocketTransport = {
+  connected: boolean;
   tournamentChangeSignals: Record<string, number>;
   sendTournamentSubscribe: (tournamentId: string) => void;
   sendTournamentUnsubscribe: (tournamentId: string) => void;
-  notifyTournamentChanged: (tournamentId: string) => void;
 };
 
 /**
- * Subscribes to live-update notifications for a single tournament and exposes
- * a `refetchSignal` that increments whenever another viewer's action changes
- * it — components should refetch the tournament/bracket when this changes.
- *
- * This is a thin wrapper around the transport primitives useWebSocket already
- * exposes (see its "Tournament viewer relay" section) — no tournament domain
- * logic lives here, only the subscribe lifecycle and the refetch trigger.
+ * Asks the server to report changes to one tournament. The returned value is different after every change,
+ * and after reconnecting, so load the tournament again whenever it is.
  */
-export function useTournamentSocket(tournamentId: string | null, transport: TournamentSocketTransport) {
-  const { tournamentChangeSignals, sendTournamentSubscribe, sendTournamentUnsubscribe, notifyTournamentChanged } = transport;
-  const [refetchSignal, setRefetchSignal] = useState(0);
-  const lastSeenRef = useRef<number | undefined>(undefined);
+export function useTournamentSocket(tournamentId: string | null, transport?: TournamentSocketTransport): string {
+  const connected = transport?.connected ?? false;
 
   useEffect(() => {
-    if (!tournamentId) return;
-    sendTournamentSubscribe(tournamentId);
-    return () => sendTournamentUnsubscribe(tournamentId);
+    if (!tournamentId || !connected) return;
+    transport?.sendTournamentSubscribe(tournamentId);
+    return () => transport?.sendTournamentUnsubscribe(tournamentId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tournamentId]);
+  }, [tournamentId, connected]);
 
-  useEffect(() => {
-    if (!tournamentId) return;
-    const latest = tournamentChangeSignals[tournamentId];
-    if (latest !== undefined && latest !== lastSeenRef.current) {
-      lastSeenRef.current = latest;
-      setRefetchSignal((n) => n + 1);
-    }
-  }, [tournamentId, tournamentChangeSignals]);
-
-  const notifyChanged = () => {
-    if (tournamentId) notifyTournamentChanged(tournamentId);
-  };
-
-  return { refetchSignal, notifyChanged };
+  const lastChange = tournamentId ? transport?.tournamentChangeSignals[tournamentId] : undefined;
+  return `${connected}:${lastChange ?? 0}`;
 }

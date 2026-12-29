@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CodeMatchCard } from '../components/CodeMatchCard'
+import { FormCard } from '../components/FormCard'
 import { CodeMatchPanel } from '../components/CodeMatchPanel'
-import { LabInput } from '../components/LabInput'
 import { RomPathPicker } from '../components/RomPathPicker'
+import { Button, Field, Input } from '../ui'
 import { useGuestMatch } from '../hooks/useGuestMatch'
 import { ensureDefaultEmulatorPath, isTauriEnv } from '../utils/pathSettings'
 import { validateName } from '../utils/validation'
@@ -26,21 +26,18 @@ export function GuestPlayPage({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    <CodeMatchCard subtitle={t('codeMatch.guestSubtitle')}>
-      <div className="flex flex-col gap-1">
-        <LabInput
-          label={t('codeMatch.name')}
+    <FormCard title={t('codeMatch.title')} subtitle={t('codeMatch.guestSubtitle')}>
+      <Field label={t('codeMatch.name')} error={nameError}>
+        <Input
           value={name}
           placeholder={t('codeMatch.guest')}
-          onChange={value => { setName(value); setNameError(null) }}
+          aria-invalid={!!nameError}
+          onChange={e => { setName(e.target.value); setNameError(null) }}
         />
-        {nameError && <p className="text-xs" style={{ color: '#f87171' }}>{nameError}</p>}
-      </div>
+      </Field>
       <CodeMatchPanel codeMatch={codeMatch} isInMatch={isInMatch} onBeforeStart={checkName} />
       <RomPathPicker />
-      <button className="text-xs text-left transition-opacity hover:opacity-70" style={{ color: 'var(--v2-accent)' }} onClick={onBack}>
-        {t('codeMatch.back')}
-      </button>
-    </CodeMatchCard>
+      <Button type="button" variant="link" onClick={onBack}>{t('codeMatch.back')}</Button>
+    </FormCard>
   )
 }

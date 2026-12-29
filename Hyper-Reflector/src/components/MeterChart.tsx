@@ -1,3 +1,5 @@
+import { useTheme } from "@emotion/react";
+
 type MeterChartProps = {
   p1Samples: number[];
   p2Samples: number[];
@@ -10,9 +12,10 @@ export function MeterChart({
   p1Samples,
   p2Samples,
   height = 56,
-  p1Color = "var(--v2-accent)",
-  p2Color = "var(--v2-muted)",
+  p1Color,
+  p2Color,
 }: MeterChartProps) {
+  const { colors } = useTheme();
   const W = 400;
   const H = height;
   const PAD = 4;
@@ -40,12 +43,12 @@ export function MeterChart({
       .join(" ");
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height }}>
+    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height }}>
       {p2Cum.length >= 2 && (
         <polyline
           points={toPoints(p2Cum)}
           fill="none"
-          stroke={p2Color}
+          stroke={p2Color ?? colors.muted}
           strokeWidth="1.5"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -56,7 +59,7 @@ export function MeterChart({
         <polyline
           points={toPoints(p1Cum)}
           fill="none"
-          stroke={p1Color}
+          stroke={p1Color ?? colors.accent}
           strokeWidth="1.5"
           strokeLinecap="round"
           strokeLinejoin="round"

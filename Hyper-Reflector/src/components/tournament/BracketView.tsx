@@ -1,350 +1,314 @@
-import { useTranslation } from "react-i18next";
-import { Check } from "lucide-react";
-import type { Tournament, TournamentMatch, TournamentMatchSlot, TournamentRegistration } from "../../types";
+import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import styled from '@emotion/styled'
+import {
+  DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import { Check } from 'lucide-react'
+import { getPlacements, hasPlayed, revertMatch } from '../../tournaments/bracketEngine'
+import type { Tournament, TournamentMatch, TournamentMatchSlot, TournamentRegistration } from '../../types'
+import { Button, Heading, IconButton, Panel, Row, Select, Stack, Text, ownProps } from '../../ui'
+import { DragHandle } from './SeedList'
+import { StandingsTable } from './StandingsTable'
 
 type BracketViewProps = {
-  tournament: Tournament;
-  matches: TournamentMatch[];
-  registrations: TournamentRegistration[];
-  isOrganizer: boolean;
-  onReportWinner: (matchId: string, winnerUid: string) => void;
-  onAssignSlot: (matchId: string, slotNum: 1 | 2, uid: string | null) => void;
-  onRevertMatch: (matchId: string) => void;
-};
-
-// Mirrors tournamentEngine.js's revertMatch safety check: only report-able if
-// nothing downstream has been decided yet. Computed client-side purely so the
-// "Edit result" control only appears when the call would actually succeed.
-function canRevertMatch(match: TournamentMatch, allMatches: TournamentMatch[]): boolean {
-  if (match.status !== "reported") return false;
-  const next = match.nextMatchId ? allMatches.find((m) => m.id === match.nextMatchId) : null;
-  if (next && (next.status === "reported" || next.status === "bye")) return false;
-  const nextLoser = match.nextLoserMatchId ? allMatches.find((m) => m.id === match.nextLoserMatchId) : null;
-  if (nextLoser && (nextLoser.status === "reported" || nextLoser.status === "bye")) return false;
-  if (match.id === "gf1" && allMatches.some((m) => m.id === "gf2")) return false;
-  return true;
+  tournament: Tournament
+  matches: TournamentMatch[]
+  /** Best seed first. */
+  registrations: TournamentRegistration[]
+  isOrganizer: boolean
+  disabled: boolean
+  onReportWinner: (matchId: string, winnerUid: string) => void
+  onAssignSlot: (matchId: string, slotNum: 1 | 2, uid: string | null) => void
+  onSwapPlayers: (uidA: string, uidB: string) => void
+  onRevertMatch: (matchId: string) => void
 }
 
-// Bracket rendering strategy: each round is its own column of match cards,
-// columns laid out left-to-right in a horizontally-scrolling row. This skips
-// computing pixel-perfect connector lines between rounds (a nice-to-have, not
-// a functional gap) in favor of something simple and correct first.
-function groupByRound(matches: TournamentMatch[]) {
-  const rounds = new Map<number, TournamentMatch[]>();
-  for (const m of matches) {
-    const list = rounds.get(m.round) ?? [];
-    list.push(m);
-    rounds.set(m.round, list);
+type MatchListProps = BracketViewProps & {
+  seeds: Map<string, number>
+  /** Players who can still be moved. */
+  movable: Set<string>
+}
+
+function canRevert(match: TournamentMatch, matches: TournamentMatch[]) {
+  if (match.status !== 'reported') return false
+  try {
+    revertMatch(matches, match.id)
+    return true
+  } catch {
+    return false
   }
-  for (const list of rounds.values()) list.sort((a, b) => a.matchIndex - b.matchIndex);
-  return [...rounds.entries()].sort((a, b) => a[0] - b[0]).map(([, list]) => list);
 }
 
-function SlotLabel({
-  slot,
-  isWinner,
-  t,
-}: {
-  slot: TournamentMatchSlot | null;
-  isWinner: boolean;
-  t: (key: string) => string;
-}) {
-  const label = !slot ? "—" : slot.isBye ? t("tournamentPage.bye") : slot.userName ?? "—";
-  return (
-    <span
-      className="text-xs truncate"
-      style={{
-        color: isWinner ? "var(--v2-accent)" : "var(--v2-text)",
-        fontWeight: isWinner ? 600 : 400,
-      }}
-    >
-      {label}
-    </span>
-  );
+function groupByRound(matches: TournamentMatch[]) {
+  const rounds = new Map<number, TournamentMatch[]>()
+  for (const match of matches) rounds.set(match.round, [...(rounds.get(match.round) ?? []), match])
+  for (const round of rounds.values()) round.sort((a, b) => a.matchIndex - b.matchIndex)
+  return [...rounds.entries()].sort(([a], [b]) => a - b).map(([, round]) => round)
 }
 
-function SeedSelect({
-  value,
-  registrations,
-  onChange,
-}: {
-  value: string | null;
-  registrations: TournamentRegistration[];
-  onChange: (uid: string | null) => void;
-}) {
+const MatchCard = styled(Panel)`
+  flex-shrink: 0;
+  width: 220px;
+  border-radius: ${({ theme }) => theme.radius.md};
+`
+
+const SlotLine = styled('div', ownProps('isTarget'))<{ isTarget?: boolean }>`
+  background: ${({ theme, isTarget }) => (isTarget ? theme.colors.raisedHover : 'transparent')};
+  box-shadow: ${({ theme, isTarget }) => (isTarget ? `inset 0 0 0 2px ${theme.colors.accent}` : 'none')};
+
+  & + & { border-top: 1px solid ${({ theme }) => theme.colors.border}; }
+`
+
+const WinnerButton = styled.button`
+  display: flex;
+  align-items: center;
+  gap: ${({ theme }) => theme.space.sm};
+  width: 100%;
+  min-height: 28px;
+  padding: 0 ${({ theme }) => theme.space.sm};
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+
+  &:enabled { cursor: pointer; }
+  &:enabled:hover { background: ${({ theme }) => theme.colors.raisedHover}; }
+`
+
+const DragPreview = styled(Panel)`
+  width: max-content;
+  padding: ${({ theme }) => theme.space.xs} ${({ theme }) => theme.space.md};
+  border-color: ${({ theme }) => theme.colors.accent};
+  border-radius: ${({ theme }) => theme.radius.md};
+  cursor: grabbing;
+`
+
+function SlotName({ slot, isWinner, seed }: { slot: TournamentMatchSlot | null; isWinner?: boolean; seed?: number }) {
+  const { t } = useTranslation()
   return (
-    <select
-      value={value ?? ""}
-      onChange={(e) => onChange(e.target.value || null)}
-      className="text-xs px-1.5 py-0.5 rounded border outline-none w-full"
-      style={{ background: "var(--v2-hover)", borderColor: "var(--v2-border)", color: "var(--v2-text)" }}
-    >
-      <option value="" style={{ background: "var(--v2-surface)" }}>—</option>
-      {registrations.map((r) => (
-        <option key={r.uid} value={r.uid} style={{ background: "var(--v2-surface)" }}>
-          {r.userName}
-        </option>
-      ))}
-    </select>
-  );
+    <>
+      {seed && <Text size="xs" tone="muted" style={{ minWidth: '2ch', textAlign: 'right' }}>{seed}</Text>}
+      <Text truncate size="sm" bold={isWinner} tone={isWinner ? 'accent' : slot?.uid ? 'text' : 'muted'}>
+        {!slot ? '—' : slot.isBye ? t('tournamentPage.bye') : slot.userName}
+      </Text>
+    </>
+  )
 }
 
-function SeedSlot({
-  slot,
-  registrations,
-  reportable,
-  onAssign,
-  onReportWinner,
-}: {
-  slot: TournamentMatchSlot | null;
-  registrations: TournamentRegistration[];
-  reportable: boolean;
-  onAssign: (uid: string | null) => void;
-  onReportWinner: (uid: string) => void;
-}) {
-  const { t } = useTranslation();
-  const uid = slot?.uid ?? null;
-  const reportLabel = t("tournamentPage.reportAsWinner", { name: slot?.userName ?? "" });
+type EditableSlotProps = {
+  slot: TournamentMatchSlot
+  players: TournamentRegistration[]
+  canBeEmpty: boolean
+  disabled: boolean
+  onAssign: (uid: string | null) => void
+  onReport?: () => void
+}
+
+function EditableSlot({ slot, players, canBeEmpty, disabled, onAssign, onReport }: EditableSlotProps) {
+  const { t } = useTranslation()
+  const uid = slot.uid
+  const drag = useDraggable({ id: uid ?? 'empty', disabled: disabled || !uid })
+  const drop = useDroppable({ id: uid ?? 'empty', disabled: disabled || !uid })
+  const reportLabel = t('tournamentPage.reportAsWinner', { name: slot.userName ?? '' })
+
   return (
-    <div className="flex items-center gap-1">
-      <div className="flex-1 min-w-0">
-        <SeedSelect value={uid} registrations={registrations} onChange={onAssign} />
-      </div>
-      {reportable && uid && (
-        <button
-          onClick={() => onReportWinner(uid)}
-          title={reportLabel}
-          aria-label={reportLabel}
-          className="shrink-0 rounded border p-0.5 transition-opacity hover:opacity-70"
-          style={{ borderColor: "var(--v2-accent)", color: "var(--v2-accent)" }}
+    <SlotLine ref={drop.setNodeRef} isTarget={drop.isOver && !drag.isDragging} data-slot={slot.userName ?? ''}>
+      <Row gap="xs" pad="xs" style={{ opacity: drag.isDragging ? 0.4 : 1 }}>
+        {uid && (
+          <DragHandle
+            ref={(node) => drag.setNodeRef(node as unknown as HTMLElement | null)}
+            size={14}
+            aria-hidden
+            {...drag.listeners}
+          />
+        )}
+        <Select
+          aria-label={t('tournamentPage.playerName')}
+          value={uid ?? ''}
+          disabled={disabled}
+          onChange={(e) => onAssign(e.target.value || null)}
+          style={{ height: 26 }}
         >
-          <Check size={12} />
-        </button>
-      )}
-    </div>
-  );
+          {(canBeEmpty || !uid) && <option value="">—</option>}
+          {players.map((r) => <option key={r.uid} value={r.uid}>{r.userName}</option>)}
+        </Select>
+        {onReport && uid && (
+          <IconButton
+            type="button"
+            size="sm"
+            variant="primary"
+            disabled={disabled}
+            title={reportLabel}
+            aria-label={reportLabel}
+            onClick={onReport}
+          >
+            <Check size={13} />
+          </IconButton>
+        )}
+      </Row>
+    </SlotLine>
+  )
 }
 
 function MatchCell({
-  match,
-  allMatches,
-  tournament,
-  registrations,
-  isOrganizer,
-  onReportWinner,
-  onAssignSlot,
-  onRevertMatch,
-}: {
-  match: TournamentMatch;
-  allMatches: TournamentMatch[];
-  tournament: Tournament;
-  registrations: TournamentRegistration[];
-  isOrganizer: boolean;
-  onReportWinner: (matchId: string, winnerUid: string) => void;
-  onAssignSlot: (matchId: string, slotNum: 1 | 2, uid: string | null) => void;
-  onRevertMatch: (matchId: string) => void;
-}) {
-  const { t } = useTranslation();
-  // Seed-editable whenever this specific match hasn't been played yet — not
-  // gated on tournament status, so it works whether the bracket is still in
-  // 'seeding' or already 'in_progress' via the fast "Start Tournament" path.
-  const editable =
-    isOrganizer &&
-    match.bracketType === "winners" &&
-    match.round === 1 &&
-    (match.status === "pending" || match.status === "ready");
-  const reportable =
-    isOrganizer && tournament.status === "in_progress" && match.status === "ready" && !!match.slot1 && !!match.slot2;
-  const revertible = isOrganizer && canRevertMatch(match, allMatches);
+  match, tournament, matches, registrations, isOrganizer, disabled, seeds, movable,
+  onReportWinner, onAssignSlot, onRevertMatch,
+}: MatchListProps & { match: TournamentMatch }) {
+  const { t } = useTranslation()
+  const isFirstRound = match.bracketType === 'winners' && match.round === 1
+  const isReady = match.status === 'ready'
+  const reportable = isOrganizer && tournament.status === 'in_progress' && isReady
+  const revertible = useMemo(() => isOrganizer && canRevert(match, matches), [isOrganizer, match, matches])
+  const bothFilled = !!match.slot1?.uid && !!match.slot2?.uid
 
   return (
-    <div
-      className="rounded border px-2.5 py-2 space-y-1 w-48 shrink-0"
-      style={{ background: "var(--v2-surface)", borderColor: "var(--v2-border)" }}
-    >
-      {editable ? (
-        <SeedSlot
-          slot={match.slot1}
-          registrations={registrations}
-          reportable={reportable}
-          onAssign={(uid) => onAssignSlot(match.id, 1, uid)}
-          onReportWinner={(uid) => onReportWinner(match.id, uid)}
-        />
-      ) : (
-        <button
-          disabled={!reportable}
-          onClick={() => match.slot1?.uid && onReportWinner(match.id, match.slot1.uid)}
-          className="w-full text-left disabled:cursor-default"
-        >
-          <SlotLabel slot={match.slot1} isWinner={!!match.winnerUid && match.winnerUid === match.slot1?.uid} t={t} />
-        </button>
-      )}
-      <div className="text-[10px]" style={{ color: "var(--v2-muted)" }}>
-        {t("tournamentPage.vs")}
-      </div>
-      {editable ? (
-        <SeedSlot
-          slot={match.slot2}
-          registrations={registrations}
-          reportable={reportable}
-          onAssign={(uid) => onAssignSlot(match.id, 2, uid)}
-          onReportWinner={(uid) => onReportWinner(match.id, uid)}
-        />
-      ) : (
-        <button
-          disabled={!reportable}
-          onClick={() => match.slot2?.uid && onReportWinner(match.id, match.slot2.uid)}
-          className="w-full text-left disabled:cursor-default"
-        >
-          <SlotLabel slot={match.slot2} isWinner={!!match.winnerUid && match.winnerUid === match.slot2?.uid} t={t} />
-        </button>
-      )}
+    <MatchCard>
+      {([1, 2] as const).map((slotNum) => {
+        const slot = slotNum === 1 ? match.slot1 : match.slot2
+        const uid = slot?.uid ?? null
+        if (slot && isFirstRound && (uid ? movable.has(uid) : isReady && movable.size > 0)) {
+          return (
+            <EditableSlot
+              key={slotNum}
+              slot={slot}
+              players={registrations.filter((r) => movable.has(r.uid) || !seeds.has(r.uid))}
+              canBeEmpty={tournament.format === 'single-elim' && isReady && bothFilled}
+              disabled={disabled}
+              onAssign={(next) => onAssignSlot(match.id, slotNum, next)}
+              onReport={reportable && uid ? () => onReportWinner(match.id, uid) : undefined}
+            />
+          )
+        }
+        return (
+          <SlotLine key={slotNum}>
+            <WinnerButton
+              type="button"
+              disabled={!reportable || disabled || !uid}
+              onClick={() => uid && onReportWinner(match.id, uid)}
+            >
+              <SlotName slot={slot} isWinner={!!uid && match.winnerUid === uid} seed={uid ? seeds.get(uid) : undefined} />
+            </WinnerButton>
+          </SlotLine>
+        )
+      })}
       {reportable && (
-        <p className="text-[10px] pt-0.5" style={{ color: "var(--v2-muted)" }}>
-          {t("tournamentPage.reportWinner")}
-        </p>
+        <Text as="p" size="xs" tone="muted" style={{ padding: '2px 8px 6px' }}>{t('tournamentPage.reportWinner')}</Text>
       )}
       {revertible && (
-        <button
-          onClick={() => onRevertMatch(match.id)}
-          className="text-[10px] pt-0.5 underline"
-          style={{ color: "var(--v2-muted)" }}
-        >
-          {t("tournamentPage.editResult")}
-        </button>
+        <Button type="button" size="sm" variant="ghost" disabled={disabled} onClick={() => onRevertMatch(match.id)}>
+          {t('tournamentPage.editResult')}
+        </Button>
       )}
-    </div>
-  );
+    </MatchCard>
+  )
 }
 
-function BracketColumns({
-  title,
-  matches,
-  allMatches,
-  tournament,
-  registrations,
-  isOrganizer,
-  onReportWinner,
-  onAssignSlot,
-  onRevertMatch,
-}: {
-  title: string;
-  matches: TournamentMatch[];
-  allMatches: TournamentMatch[];
-  tournament: Tournament;
-  registrations: TournamentRegistration[];
-  isOrganizer: boolean;
-  onReportWinner: (matchId: string, winnerUid: string) => void;
-  onAssignSlot: (matchId: string, slotNum: 1 | 2, uid: string | null) => void;
-  onRevertMatch: (matchId: string) => void;
-}) {
-  if (matches.length === 0) return null;
-  const rounds = groupByRound(matches);
+const Rounds = styled.div`
+  display: flex;
+  gap: ${({ theme }) => theme.space.lg};
+  overflow-x: auto;
+  padding-bottom: ${({ theme }) => theme.space.sm};
+`
+
+/** Each round is a column of matches, from left to right. */
+function BracketColumns({ title, rounds, ...list }: MatchListProps & { title: string; rounds: TournamentMatch[][] }) {
+  const { t } = useTranslation()
+  if (rounds.length === 0) return null
+  const isRoundRobin = rounds[0][0].bracketType === 'round-robin'
   return (
-    <div className="space-y-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--v2-muted)" }}>
-        {title}
-      </h3>
-      <div className="flex gap-4 overflow-x-auto pb-2">
-        {rounds.map((round, i) => (
-          <div key={i} className="flex flex-col gap-3 justify-center">
-            {round.map((match) => (
-              <MatchCell
-                key={match.id}
-                match={match}
-                allMatches={allMatches}
-                tournament={tournament}
-                registrations={registrations}
-                isOrganizer={isOrganizer}
-                onReportWinner={onReportWinner}
-                onAssignSlot={onAssignSlot}
-                onRevertMatch={onRevertMatch}
-              />
-            ))}
-          </div>
+    <Stack>
+      <Heading>{title}</Heading>
+      <Rounds>
+        {rounds.map((round) => (
+          <Stack key={round[0].id} style={{ flexShrink: 0 }}>
+            {rounds.length > 1 && (
+              <Text size="sm" tone="muted">{t('tournamentPage.round', { number: round[0].round })}</Text>
+            )}
+            <Stack gap="md" justify={isRoundRobin ? 'start' : 'center'} style={{ flex: 1 }}>
+              {round.map((match) => <MatchCell key={match.id} match={match} {...list} />)}
+            </Stack>
+          </Stack>
         ))}
-      </div>
-    </div>
-  );
+      </Rounds>
+    </Stack>
+  )
 }
 
-export function BracketView({
-  tournament,
-  matches,
-  registrations,
-  isOrganizer,
-  onReportWinner,
-  onAssignSlot,
-  onRevertMatch,
-}: BracketViewProps) {
-  const { t } = useTranslation();
-  const winners = matches.filter((m) => m.bracketType === "winners");
-  const losers = matches.filter((m) => m.bracketType === "losers");
-  const grandFinals = matches.filter((m) => m.bracketType === "grand-finals").sort((a, b) => a.round - b.round);
+export function BracketView(props: BracketViewProps) {
+  const { t } = useTranslation()
+  const { tournament, matches, registrations, isOrganizer, onSwapPlayers } = props
+  const [draggedUid, setDraggedUid] = useState<string | null>(null)
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
-  const champion = matches.find((m) => !m.nextMatchId && m.winnerUid)?.winnerUid;
-  const championName =
-    matches.flatMap((m) => [m.slot1, m.slot2]).find((s) => s?.uid === champion)?.userName ?? champion;
+  const isFinished = tournament.status === 'completed' || tournament.status === 'cancelled'
+  const inBracket = new Set(matches.flatMap((m) => [m.slot1?.uid, m.slot2?.uid]).filter((uid) => !!uid))
+  const movable = new Set(
+    isOrganizer && !isFinished
+      ? registrations.map((r) => r.uid).filter((uid) => inBracket.has(uid) && !hasPlayed(matches, uid))
+      : [],
+  )
+  const seeds = new Map(registrations.map((r, i) => [r.uid, i + 1] as const).filter(([uid]) => inBracket.has(uid)))
+  const list = { ...props, movable, seeds }
+
+  const ofType = (type: TournamentMatch['bracketType']) => groupByRound(matches.filter((m) => m.bracketType === type))
+  const grandFinals = ofType('grand-finals')
+  const nameOf = (uid: string | null) => registrations.find((r) => r.uid === uid)?.userName ?? ''
+  const champions =
+    tournament.status === 'completed'
+      ? getPlacements(matches).filter((p) => p.placement === 1).map((p) => nameOf(p.uid))
+      : []
+
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    setDraggedUid(null)
+    if (over && over.id !== active.id) onSwapPlayers(String(active.id), String(over.id))
+  }
 
   return (
-    <div className="space-y-6">
-      {tournament.status === "completed" && champion && (
-        <div
-          className="rounded-lg border px-4 py-3 flex items-center gap-2"
-          style={{ borderColor: "var(--v2-accent)", background: "color-mix(in srgb, var(--v2-accent) 10%, transparent)" }}
-        >
-          <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--v2-accent)" }}>
-            {t("tournamentPage.champion")}
-          </span>
-          <span className="text-sm font-semibold" style={{ color: "var(--v2-text)" }}>
-            {championName}
-          </span>
-        </div>
-      )}
-      <BracketColumns
-        title={t("tournamentPage.winnersBracket")}
-        matches={winners}
-        allMatches={matches}
-        tournament={tournament}
-        registrations={registrations}
-        isOrganizer={isOrganizer}
-        onReportWinner={onReportWinner}
-        onAssignSlot={onAssignSlot}
-        onRevertMatch={onRevertMatch}
-      />
-      <BracketColumns
-        title={t("tournamentPage.losersBracket")}
-        matches={losers}
-        allMatches={matches}
-        tournament={tournament}
-        registrations={registrations}
-        isOrganizer={isOrganizer}
-        onReportWinner={onReportWinner}
-        onAssignSlot={onAssignSlot}
-        onRevertMatch={onRevertMatch}
-      />
-      {grandFinals.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--v2-muted)" }}>
-            {grandFinals.length > 1 ? t("tournamentPage.grandFinalsReset") : t("tournamentPage.grandFinals")}
-          </h3>
-          <div className="flex gap-4">
-            {grandFinals.map((match) => (
-              <MatchCell
-                key={match.id}
-                match={match}
-                allMatches={matches}
-                tournament={tournament}
-                registrations={registrations}
-                isOrganizer={isOrganizer}
-                onReportWinner={onReportWinner}
-                onAssignSlot={onAssignSlot}
-                onRevertMatch={onRevertMatch}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
+    <DndContext
+      sensors={sensors}
+      collisionDetection={pointerWithin}
+      onDragStart={({ active }) => setDraggedUid(String(active.id))}
+      onDragCancel={() => setDraggedUid(null)}
+      onDragEnd={handleDragEnd}
+    >
+      <Stack gap="xl">
+        {champions.length > 0 && (
+          <Panel>
+            <Row pad="md" wrap>
+              <Text tone="muted">{t(champions.length > 1 ? 'tournamentPage.sharedFirst' : 'tournamentPage.champion')}</Text>
+              <Text size="lg" bold tone="accent">{champions.join(', ')}</Text>
+            </Row>
+          </Panel>
+        )}
+        {tournament.format === 'round-robin' && (
+          <Stack>
+            <Heading>{t('tournamentPage.standings')}</Heading>
+            <StandingsTable matches={matches} />
+          </Stack>
+        )}
+        {tournament.format !== 'round-robin' && movable.size > 1 && (
+          <Text as="p" size="sm" tone="muted">{t('tournamentPage.swapHint')}</Text>
+        )}
+        <BracketColumns {...list} title={t('tournamentPage.matches')} rounds={ofType('round-robin')} />
+        <BracketColumns
+          {...list}
+          title={t(tournament.format === 'double-elim' ? 'tournamentPage.winnersBracket' : 'tournamentPage.bracket')}
+          rounds={ofType('winners')}
+        />
+        <BracketColumns {...list} title={t('tournamentPage.losersBracket')} rounds={ofType('losers')} />
+        <BracketColumns
+          {...list}
+          title={grandFinals.length > 1 ? t('tournamentPage.grandFinalsReset') : t('tournamentPage.grandFinals')}
+          rounds={grandFinals}
+        />
+      </Stack>
+      <DragOverlay dropAnimation={null}>
+        {draggedUid && <DragPreview>{nameOf(draggedUid)}</DragPreview>}
+      </DragOverlay>
+    </DndContext>
+  )
 }

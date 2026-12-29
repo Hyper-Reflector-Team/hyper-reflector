@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
-import { FolderOpen } from "lucide-react";
 import { useSettingsStore } from "../state/store";
+import { ErrorText, Stack, Text } from "../ui";
+import { PathPicker } from "./PathPicker";
 import { applyRomPath, formatRomPathDisplay } from "../utils/romPaths";
 
 type RomPathStatus = { kind: "success" | "error"; text: string };
@@ -42,38 +43,19 @@ export function RomPathPicker() {
   };
 
   return (
-    <div className="space-y-1 py-1">
-      <p className="text-sm" style={{ color: "var(--v2-text)" }}>
-        {t("settingsPage.romDirectory")}
-      </p>
-      <p
-        className="text-xs font-mono break-all"
-        style={{ color: "var(--v2-muted)" }}
-      >
-        {romPath || t("settingsPage.notSet")}
-      </p>
-      {status && (
-        <p
-          className="text-[11px] break-words"
-          style={{
-            color: status.kind === "success" ? "var(--v2-accent)" : "#f87171",
-          }}
-        >
-          {status.kind === "success"
-            ? t("settingsPage.updatedEmulatorConfig", { path: status.text })
-            : status.text}
-        </p>
+    <Stack gap="xs">
+      <Text as="p">{t("settingsPage.romDirectory")}</Text>
+      <PathPicker
+        path={romPath || t("settingsPage.notSet")}
+        browseLabel={t("settingsPage.browseRomDirectory")}
+        onBrowse={() => void pickRom()}
+      />
+      {status?.kind === "success" && (
+        <Text as="p" size="sm" tone="good" style={{ overflowWrap: "anywhere" }}>
+          {t("settingsPage.updatedEmulatorConfig", { path: status.text })}
+        </Text>
       )}
-      <button
-        type="button"
-        onClick={pickRom}
-        className="flex items-center gap-1.5 text-xs mt-1 transition-colors"
-        style={{ color: "var(--v2-muted)" }}
-        onMouseEnter={(e) => (e.currentTarget.style.color = "var(--v2-text)")}
-        onMouseLeave={(e) => (e.currentTarget.style.color = "var(--v2-muted)")}
-      >
-        <FolderOpen size={13} /> {t("settingsPage.browseRomDirectory")}
-      </button>
-    </div>
+      {status?.kind === "error" && <ErrorText>{status.text}</ErrorText>}
+    </Stack>
   );
 }

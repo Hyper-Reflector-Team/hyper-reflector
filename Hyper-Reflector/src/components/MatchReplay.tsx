@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { useTheme } from "@emotion/react";
 import { useTranslation } from "react-i18next";
+import { Button, Row, Stack, Text } from "../ui";
 
 export type ProjectilePos = [number, number];
 
@@ -73,10 +75,11 @@ function normalize(frames: ReplayFrame[]) {
 
 export function MatchReplay({
   frames,
-  p1Color = "var(--v2-accent)",
-  p2Color = "var(--v2-muted)",
+  p1Color,
+  p2Color,
 }: MatchReplayProps) {
   const { t } = useTranslation();
+  const { colors } = useTheme();
   const [cursor, setCursor] = useState(0);
   const [playing, setPlaying] = useState(false);
   const rafRef = useRef<number | null>(null);
@@ -128,29 +131,28 @@ export function MatchReplay({
   const p2SaW   = pct(f.p2sa,   maxP2Sa);
 
   return (
-    <div className="space-y-1">
+    <Stack gap="xs">
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        className="w-full rounded"
-        style={{ height: H, background: "var(--v2-hover)" }}
+        style={{ width: "100%", height: H, background: colors.raised, borderRadius: 4 }}
       >
         {/* top HUD — HP and stun */}
         {hasHud && (
           <>
-            <rect x={6} y={HP_Y} width={BAR_W} height={HP_H} fill="var(--v2-surface)" rx="2" />
-            <rect x={W - 6 - BAR_W} y={HP_Y} width={BAR_W} height={HP_H} fill="var(--v2-surface)" rx="2" />
+            <rect x={6} y={HP_Y} width={BAR_W} height={HP_H} fill={colors.panel} rx="2" />
+            <rect x={W - 6 - BAR_W} y={HP_Y} width={BAR_W} height={HP_H} fill={colors.panel} rx="2" />
             <rect x={6} y={HP_Y} width={p1HpW} height={HP_H} fill={HP_COLOR} rx="2" />
             <rect x={W - 6 - p2HpW} y={HP_Y} width={p2HpW} height={HP_H} fill={HP_COLOR} rx="2" />
 
-            <rect x={6} y={STUN_Y} width={BAR_W} height={STUN_H} fill="var(--v2-surface)" rx="1" />
-            <rect x={W - 6 - BAR_W} y={STUN_Y} width={BAR_W} height={STUN_H} fill="var(--v2-surface)" rx="1" />
+            <rect x={6} y={STUN_Y} width={BAR_W} height={STUN_H} fill={colors.panel} rx="1" />
+            <rect x={W - 6 - BAR_W} y={STUN_Y} width={BAR_W} height={STUN_H} fill={colors.panel} rx="1" />
             <rect x={6} y={STUN_Y} width={p1StunW} height={STUN_H} fill={f.p1dizzy ? STUN_DIZZY_COLOR : STUN_COLOR} rx="1" />
             <rect x={W - 6 - p2StunW} y={STUN_Y} width={p2StunW} height={STUN_H} fill={f.p2dizzy ? STUN_DIZZY_COLOR : STUN_COLOR} rx="1" />
           </>
         )}
 
         {/* floor */}
-        <line x1={0} y1={FLOOR_Y} x2={W} y2={FLOOR_Y} stroke="var(--v2-border)" strokeWidth="1" />
+        <line x1={0} y1={FLOOR_Y} x2={W} y2={FLOOR_Y} stroke={colors.border} strokeWidth="1" />
 
         {/* projectiles */}
         {f.projs.map(([px, py], i) => (
@@ -158,45 +160,42 @@ export function MatchReplay({
         ))}
 
         {/* P2 pill — bottom sits on player Y, shorter when crouching */}
-        <rect x={p2x - DOT} y={p2y - (f.p2crouch ? DOT * 3 : DOT * 6)} width={DOT * 2} height={f.p2crouch ? DOT * 3 : DOT * 6} rx={DOT} fill={p2Color} opacity="0.7" />
+        <rect x={p2x - DOT} y={p2y - (f.p2crouch ? DOT * 3 : DOT * 6)} width={DOT * 2} height={f.p2crouch ? DOT * 3 : DOT * 6} rx={DOT} fill={p2Color ?? colors.muted} opacity="0.7" />
         {/* P1 pill — bottom sits on player Y, shorter when crouching */}
-        <rect x={p1x - DOT} y={p1y - (f.p1crouch ? DOT * 3 : DOT * 6)} width={DOT * 2} height={f.p1crouch ? DOT * 3 : DOT * 6} rx={DOT} fill={p1Color} />
+        <rect x={p1x - DOT} y={p1y - (f.p1crouch ? DOT * 3 : DOT * 6)} width={DOT * 2} height={f.p1crouch ? DOT * 3 : DOT * 6} rx={DOT} fill={p1Color ?? colors.accent} />
 
         {/* bottom HUD — super meter */}
         {hasHud && (
           <>
-            <rect x={6} y={SA_Y} width={BAR_W} height={SA_H} fill="var(--v2-surface)" rx="1" />
-            <rect x={W - 6 - BAR_W} y={SA_Y} width={BAR_W} height={SA_H} fill="var(--v2-surface)" rx="1" />
+            <rect x={6} y={SA_Y} width={BAR_W} height={SA_H} fill={colors.panel} rx="1" />
+            <rect x={W - 6 - BAR_W} y={SA_Y} width={BAR_W} height={SA_H} fill={colors.panel} rx="1" />
             <rect x={6} y={SA_Y} width={p1SaW} height={SA_H} fill={SA_COLOR} rx="1" />
             <rect x={W - 6 - p2SaW} y={SA_Y} width={p2SaW} height={SA_H} fill={SA_COLOR} rx="1" />
           </>
         )}
       </svg>
 
-      <div className="flex items-center gap-2">
-        <button
+      <Row>
+        <Button
+          type="button"
+          size="sm"
           onClick={() => {
             if (cursor >= total - 1) setCursor(0);
             setPlaying((p) => !p);
           }}
-          className="text-xs px-2 py-0.5 rounded border shrink-0"
-          style={{ borderColor: "var(--v2-border)", color: "var(--v2-muted)" }}
         >
           {playing ? t("matchReplay.pause") : cursor >= total - 1 ? t("matchReplay.replay") : t("matchReplay.play")}
-        </button>
+        </Button>
         <input
           type="range"
           min={0}
           max={total - 1}
           value={cursor}
           onChange={(e) => { setPlaying(false); setCursor(Number(e.target.value)); }}
-          className="w-full h-1 accent-(--v2-accent)"
-          style={{ accentColor: "var(--v2-accent)" }}
+          style={{ flex: 1, minWidth: 0, accentColor: colors.accent }}
         />
-        <span className="text-xs shrink-0 tabular-nums" style={{ color: "var(--v2-muted)" }}>
-          {(cursor / 60).toFixed(1)}s
-        </span>
-      </div>
-    </div>
+        <Text size="sm" tone="muted">{(cursor / 60).toFixed(1)}s</Text>
+      </Row>
+    </Stack>
   );
 }

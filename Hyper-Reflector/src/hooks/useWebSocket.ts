@@ -1182,7 +1182,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
   // ── Public API ────────────────────────────────────────────────────────────────
 
   // Tournament viewer relay — thin transport only, no tournament domain logic
-  // here (that lives in useTournamentSocket.ts + the REST calls in requests.ts).
+  // here (that lives in useTournamentSocket.ts and src/tournaments).
   // These exist because the relay must ride this hook's own socket connection:
   // the backend targets a user by whatever ws it registered during 'join', so a
   // second independent connection wouldn't be reachable by the relay at all.
@@ -1198,13 +1198,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     const currentUser = userRef.current
     if (!socket || socket.readyState !== WebSocket.OPEN || !currentUser?.uid) return
     try { socket.send(JSON.stringify({ type: 'tournament-unsubscribe', tournamentId, uid: currentUser.uid })) } catch {}
-  }, [])
-
-  const notifyTournamentChanged = useCallback((tournamentId: string): void => {
-    const socket = socketRef.current
-    const currentUser = userRef.current
-    if (!socket || socket.readyState !== WebSocket.OPEN || !currentUser?.uid) return
-    try { socket.send(JSON.stringify({ type: 'tournament-changed', tournamentId, uid: currentUser.uid })) } catch {}
   }, [])
 
   const sendMessage = useCallback((text: string): boolean => {
@@ -1714,7 +1707,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     tournamentChangeSignals,
     sendTournamentSubscribe,
     sendTournamentUnsubscribe,
-    notifyTournamentChanged,
     startMockSpectateTest,
     codeMatch,
   }
