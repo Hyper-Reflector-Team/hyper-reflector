@@ -75,7 +75,19 @@
     "organizerOnly": "Organizer controls",
     "tournamentHistory": "Tournament History",
     "noTournamentHistory": "No tournaments played yet.",
-    "loadFailed": "Could not load this tournament."
+    "loadFailed": "Could not load this tournament.",
+    "listFailed": "Could not load tournaments. Check your connection.",
+    "tabOnline": "Online",
+    "tabLocal": "On this PC",
+    "localHint": "Saved on this PC only. These tournaments work offline and do not affect Elo or profiles.",
+    "players": "Players",
+    "noPlayersYet": "No players added yet.",
+    "playerName": "Player name",
+    "addPlayer": "Add player",
+    "removePlayer": "Remove {{name}}",
+    "reportAsWinner": "Report {{name}} as the winner",
+    "deleteTournament": "Delete tournament",
+    "clickAgainToDelete": "Click again to delete"
   },
   "appV2": {
     "appName": "Hyper Reflector",
@@ -335,7 +347,7 @@
     "signingIn": "Signing in...",
     "signIn": "Sign in",
     "createAccount": "Create account",
-    "switchToV1": "Switch to V1"
+    "useOffline": "Use offline"
   },
   "matchReplay": {
     "pause": "Pause",
@@ -480,6 +492,7 @@
     }
   },
   "nav": {
+    "signIn": "Sign in",
     "home": "Home",
     "lobby": "Lobby",
     "pools": "Pools",

@@ -6,9 +6,10 @@ import type { FirebaseError } from 'firebase/app'
 type LoginPageProps = {
   onSignup?: () => void
   onPlayAsGuest?: () => void
+  onUseOffline?: () => void
 }
 
-export function LoginPage({ onSignup, onPlayAsGuest }: LoginPageProps = {}) {
+export function LoginPage({ onSignup, onPlayAsGuest, onUseOffline }: LoginPageProps = {}) {
   const { t } = useTranslation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -125,8 +126,19 @@ export function LoginPage({ onSignup, onPlayAsGuest }: LoginPageProps = {}) {
           </button>
         )}
 
-        <div className="mt-5 pt-4 border-t flex items-center justify-between" style={{ borderColor: 'var(--v2-border)' }}>
-          {onSignup && (
+        {onUseOffline && (
+          <button
+            type="button"
+            className="mt-3 w-full rounded border py-2 text-sm font-medium transition-opacity hover:opacity-80"
+            style={{ borderColor: 'var(--v2-border)', color: 'var(--v2-text)' }}
+            onClick={onUseOffline}
+          >
+            {t('loginPage.useOffline')}
+          </button>
+        )}
+
+        {onSignup && (
+          <div className="mt-5 pt-4 border-t" style={{ borderColor: 'var(--v2-border)' }}>
             <button
               className="text-xs transition-colors"
               style={{ color: 'var(--v2-accent)' }}
@@ -136,17 +148,8 @@ export function LoginPage({ onSignup, onPlayAsGuest }: LoginPageProps = {}) {
             >
               {t('loginPage.createAccount')}
             </button>
-          )}
-          <button
-            className="text-xs transition-colors ml-auto"
-            style={{ color: 'var(--v2-muted)' }}
-            onMouseEnter={e => (e.currentTarget.style.color = 'var(--v2-text)')}
-            onMouseLeave={e => (e.currentTarget.style.color = 'var(--v2-muted)')}
-            onClick={() => { localStorage.setItem('appVersion', 'v1'); window.location.reload() }}
-          >
-            {t('loginPage.switchToV1')}
-          </button>
-        </div>
+          </div>
+        )}
       </div>
     </div>
   )

@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { Check } from "lucide-react";
 import type { Tournament, TournamentMatch, TournamentMatchSlot, TournamentRegistration } from "../../types";
 
 type BracketViewProps = {
@@ -88,6 +89,42 @@ function SeedSelect({
   );
 }
 
+function SeedSlot({
+  slot,
+  registrations,
+  reportable,
+  onAssign,
+  onReportWinner,
+}: {
+  slot: TournamentMatchSlot | null;
+  registrations: TournamentRegistration[];
+  reportable: boolean;
+  onAssign: (uid: string | null) => void;
+  onReportWinner: (uid: string) => void;
+}) {
+  const { t } = useTranslation();
+  const uid = slot?.uid ?? null;
+  const reportLabel = t("tournamentPage.reportAsWinner", { name: slot?.userName ?? "" });
+  return (
+    <div className="flex items-center gap-1">
+      <div className="flex-1 min-w-0">
+        <SeedSelect value={uid} registrations={registrations} onChange={onAssign} />
+      </div>
+      {reportable && uid && (
+        <button
+          onClick={() => onReportWinner(uid)}
+          title={reportLabel}
+          aria-label={reportLabel}
+          className="shrink-0 rounded border p-0.5 transition-opacity hover:opacity-70"
+          style={{ borderColor: "var(--v2-accent)", color: "var(--v2-accent)" }}
+        >
+          <Check size={12} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 function MatchCell({
   match,
   allMatches,
@@ -117,7 +154,7 @@ function MatchCell({
     match.round === 1 &&
     (match.status === "pending" || match.status === "ready");
   const reportable =
-    isOrganizer && tournament.status === "in_progress" && match.status === "ready" && match.slot1 && match.slot2;
+    isOrganizer && tournament.status === "in_progress" && match.status === "ready" && !!match.slot1 && !!match.slot2;
   const revertible = isOrganizer && canRevertMatch(match, allMatches);
 
   return (
@@ -126,10 +163,12 @@ function MatchCell({
       style={{ background: "var(--v2-surface)", borderColor: "var(--v2-border)" }}
     >
       {editable ? (
-        <SeedSelect
-          value={match.slot1?.uid ?? null}
+        <SeedSlot
+          slot={match.slot1}
           registrations={registrations}
-          onChange={(uid) => onAssignSlot(match.id, 1, uid)}
+          reportable={reportable}
+          onAssign={(uid) => onAssignSlot(match.id, 1, uid)}
+          onReportWinner={(uid) => onReportWinner(match.id, uid)}
         />
       ) : (
         <button
@@ -144,10 +183,12 @@ function MatchCell({
         {t("tournamentPage.vs")}
       </div>
       {editable ? (
-        <SeedSelect
-          value={match.slot2?.uid ?? null}
+        <SeedSlot
+          slot={match.slot2}
           registrations={registrations}
-          onChange={(uid) => onAssignSlot(match.id, 2, uid)}
+          reportable={reportable}
+          onAssign={(uid) => onAssignSlot(match.id, 2, uid)}
+          onReportWinner={(uid) => onReportWinner(match.id, uid)}
         />
       ) : (
         <button

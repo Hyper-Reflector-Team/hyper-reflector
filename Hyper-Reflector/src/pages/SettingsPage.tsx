@@ -24,7 +24,8 @@ import {
 import { GAMES } from "../games";
 
 type SettingsPageProps = {
-  onLogout: () => void;
+  /** Leave out when nobody is signed in. */
+  onLogout?: () => void;
 };
 
 const DELAYS = ["0", "1", "2", "3", "4", "5", "6", "7"];
@@ -260,7 +261,7 @@ function SoundRow({
 
 // ── Main component ─────────────────────────────────────────────────────────────
 
-export function SettingsPage({ onLogout }: SettingsPageProps) {
+export function SettingsPage({ onLogout }: SettingsPageProps = {}) {
   const { t } = useTranslation();
   const [resetConfirm, setResetConfirm] = useState(false);
   // ── Store reads ──────────────────────────────────────────────────────────────
@@ -296,7 +297,7 @@ export function SettingsPage({ onLogout }: SettingsPageProps) {
   // ── Helpers ──────────────────────────────────────────────────────────────────
   const handleLogout = async () => {
     await logout();
-    onLogout();
+    onLogout?.();
   };
 
   const pickSound = async (set: (p: string) => void) => {
@@ -596,14 +597,16 @@ export function SettingsPage({ onLogout }: SettingsPageProps) {
         </Section>
 
         {/* ── Account ── */}
-        <Section title={t("settingsPage.account")}>
-          <button
-            onClick={handleLogout}
-            className="flex items-center gap-2 text-sm text-red-400 hover:text-red-300 transition-colors"
-          >
-            <LogOut size={14} /> {t("settingsPage.signOut")}
-          </button>
-        </Section>
+        {onLogout && (
+          <Section title={t("settingsPage.account")}>
+            <button
+              onClick={handleLogout}
+              className="flex items-center gap-2 text-sm text-red-400 hover:text-red-300 transition-colors"
+            >
+              <LogOut size={14} /> {t("settingsPage.signOut")}
+            </button>
+          </Section>
+        )}
 
         {/* ── Danger zone ── */}
         <Section title={t("settingsPage.dangerZone")}>

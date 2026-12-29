@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-type TournamentSocketTransport = {
+export type TournamentSocketTransport = {
   tournamentChangeSignals: Record<string, number>;
   sendTournamentSubscribe: (tournamentId: string) => void;
   sendTournamentUnsubscribe: (tournamentId: string) => void;

@@ -2,6 +2,7 @@ import {
   FlaskConical,
   Home,
   KeyRound,
+  LogIn,
   MessageCircle,
   Settings,
   SquareLibrary,
@@ -24,9 +25,12 @@ export type Page =
 type NavRailProps = {
   currentPage: Page;
   onNavigate: (page: Page) => void;
+  /** Limits which pages are listed. Leave out to list them all. */
+  pages?: Page[];
+  onSignIn?: () => void;
 };
 
-export function NavRail({ currentPage, onNavigate }: NavRailProps) {
+export function NavRail({ currentPage, onNavigate, pages, onSignIn }: NavRailProps) {
   const { t } = useTranslation();
   const NavBtn = ({
     page,
@@ -38,7 +42,7 @@ export function NavRail({ currentPage, onNavigate }: NavRailProps) {
     icon: React.ReactNode;
     label: string;
     isDisabled?: boolean;
-  }) => (
+  }) => pages && !pages.includes(page) ? null : (
     <button
       disabled={isDisabled}
       onClick={() => onNavigate(page)}
@@ -79,6 +83,16 @@ export function NavRail({ currentPage, onNavigate }: NavRailProps) {
       </div>
 
       <div className="flex flex-col items-center gap-4">
+        {onSignIn && (
+          <button
+            onClick={onSignIn}
+            title={t("nav.signIn")}
+            aria-label={t("nav.signIn")}
+            className="w-10 h-10 flex items-center justify-center rounded-lg transition-colors text-[var(--v2-muted)] hover:text-[var(--v2-text)] hover:bg-[var(--v2-hover)]"
+          >
+            <LogIn size={18} />
+          </button>
+        )}
         <NavBtn
           page="settings"
           icon={<Settings size={18} />}

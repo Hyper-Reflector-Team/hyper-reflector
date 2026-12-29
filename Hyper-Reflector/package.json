@@ -9,6 +9,7 @@
     "build": "vite build",
     "build-dev": "vite build",
     "preview": "vite preview",
+    "test": "node --test tests/local-tournaments-test.mjs",
     "tauri": "tauri",
     "clean:storage": "node src-tauri/utils/cleanStorage.js"
   },

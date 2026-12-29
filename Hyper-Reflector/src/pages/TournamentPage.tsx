@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, Pencil, Plus, RefreshCcw, Trophy, X } from "lucide-react";
+import { ArrowLeft, Pencil, Plus, RefreshCcw, Trash2, Trophy, X } from "lucide-react";
 import api from "../external-api/requests";
 import { auth } from "../utils/firebase";
 import type { V2User, Tournament, TournamentRegistration, TournamentMatch } from "../types";
 import { detectBrowserTimezone, formatInZone, formatViewerLocal } from "../utils/timezone";
-import { useTournamentSocket } from "../hooks/useTournamentSocket";
+import { useTournamentSocket, type TournamentSocketTransport } from "../hooks/useTournamentSocket";
+import { onlineTournaments, type SeedBy, type TournamentSource } from "../tournaments/tournamentSource";
+import { localTournaments, type LocalTournamentSource } from "../tournaments/localTournaments";
+import { SegmentedTabs } from "../components/SegmentedTabs";
+import { AddPlayerForm } from "../components/tournament/AddPlayerForm";
 import { TournamentCard } from "../components/tournament/TournamentCard";
 import { CreateTournamentDialog } from "../components/tournament/CreateTournamentDialog";
 import { EditTournamentDialog } from "../components/tournament/EditTournamentDialog";
@@ -13,10 +17,17 @@ import { BracketView } from "../components/tournament/BracketView";
 
 type TournamentPageProps = {
   currentUser: V2User | null;
-  tournamentChangeSignals: Record<string, number>;
-  sendTournamentSubscribe: (tournamentId: string) => void;
-  sendTournamentUnsubscribe: (tournamentId: string) => void;
-  notifyTournamentChanged: (tournamentId: string) => void;
+  /** Leave out when offline: only the tournaments saved on this PC are shown. */
+  liveUpdates?: TournamentSocketTransport;
+};
+
+type TournamentTab = "online" | "local";
+
+const NO_LIVE_UPDATES: TournamentSocketTransport = {
+  tournamentChangeSignals: {},
+  sendTournamentSubscribe: () => {},
+  sendTournamentUnsubscribe: () => {},
+  notifyTournamentChanged: () => {},
 };
 
 function Spinner({ size = 28 }: { size?: number }) {
@@ -42,9 +53,15 @@ function BlockingOverlay() {
 // ── List view ──────────────────────────────────────────────────────────────────
 
 function TournamentList({
+  source,
+  isLocal,
+  tabs,
   onSelect,
   onCreated,
 }: {
+  source: TournamentSource;
+  isLocal: boolean;
+  tabs?: React.ReactNode;
   onSelect: (id: string) => void;
   onCreated: (id: string) => void;
 }) {
@@ -54,17 +71,19 @@ function TournamentList({
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async (reset: boolean) => {
     setLoading(true);
     try {
-      const res = await api.listTournaments(auth, 25, reset ? null : cursor);
+      const res = await source.list(reset ? null : cursor);
+      setError(res?.error ? (isLocal ? res.error : t("tournamentPage.listFailed")) : null);
       const list: Tournament[] = res?.tournaments ?? [];
       setTournaments((prev) => (reset ? list : [...prev, ...list]));
       setCursor(res?.nextCursor ?? null);
       const counts = await Promise.all(
         list.map(async (tour) => {
-          const regRes = await api.listTournamentRegistrations(auth, tour.id);
+          const regRes = await source.registrations(tour.id);
           return [tour.id, (regRes?.registrations ?? []).length] as const;
         })
       );
@@ -99,13 +118,23 @@ function TournamentList({
           </button>
         </div>
 
+        {tabs}
+
+        {isLocal && (
+          <p className="text-xs" style={{ color: "var(--v2-muted)" }}>
+            {t("tournamentPage.localHint")}
+          </p>
+        )}
+
+        {error && <p className="text-xs" style={{ color: "#f87171" }}>{error}</p>}
+
         {loading && tournaments.length === 0 && (
           <div className="flex justify-center py-10">
             <Spinner />
           </div>
         )}
 
-        {!loading && tournaments.length === 0 && (
+        {!loading && !error && tournaments.length === 0 && (
           <p className="text-sm text-center py-10" style={{ color: "var(--v2-muted)" }}>
             {t("tournamentPage.noTournamentsYet")}
           </p>
@@ -139,7 +168,7 @@ function TournamentList({
         <CreateTournamentDialog
           onClose={() => setCreateOpen(false)}
           onCreate={async (params) => {
-            const res = await api.createTournament(auth, params);
+            const res = await source.create(params);
             if (res?.tournament) {
               setCreateOpen(false);
               onCreated(res.tournament.id);
@@ -157,20 +186,20 @@ function TournamentList({
 
 function TournamentDetail({
   tournamentId,
+  source,
+  local,
   currentUser,
   onBack,
-  tournamentChangeSignals,
-  sendTournamentSubscribe,
-  sendTournamentUnsubscribe,
-  notifyTournamentChanged,
+  liveUpdates,
 }: {
+  source: TournamentSource;
+  /** Set when the tournament is saved on this PC. */
+  local?: LocalTournamentSource;
   tournamentId: string;
   currentUser: V2User | null;
   onBack: () => void;
-} & Pick<
-  TournamentPageProps,
-  "tournamentChangeSignals" | "sendTournamentSubscribe" | "sendTournamentUnsubscribe" | "notifyTournamentChanged"
->) {
+  liveUpdates: TournamentSocketTransport;
+}) {
   const { t } = useTranslation();
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [registrations, setRegistrations] = useState<TournamentRegistration[]>([]);
@@ -179,23 +208,19 @@ function TournamentDetail({
   const [actionPending, setActionPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cancelConfirm, setCancelConfirm] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [mockCount, setMockCount] = useState("4");
   const [editOpen, setEditOpen] = useState(false);
-  const [seedBy, setSeedBy] = useState<"registration" | "rating">("registration");
+  const [seedBy, setSeedBy] = useState<SeedBy>("registration");
 
-  const { refetchSignal, notifyChanged } = useTournamentSocket(tournamentId, {
-    tournamentChangeSignals,
-    sendTournamentSubscribe,
-    sendTournamentUnsubscribe,
-    notifyTournamentChanged,
-  });
+  const { refetchSignal, notifyChanged } = useTournamentSocket(local ? null : tournamentId, liveUpdates);
 
   const load = useCallback(async () => {
     setError(null);
     const [tourRes, regRes, matchRes] = await Promise.all([
-      api.getTournament(auth, tournamentId),
-      api.listTournamentRegistrations(auth, tournamentId),
-      api.listTournamentMatches(auth, tournamentId),
+      source.get(tournamentId),
+      source.registrations(tournamentId),
+      source.matches(tournamentId),
     ]);
     if (!tourRes?.tournament) {
       setError(t("tournamentPage.loadFailed"));
@@ -206,21 +231,24 @@ function TournamentDetail({
     setRegistrations(regRes?.registrations ?? []);
     setMatches(matchRes?.matches ?? []);
     setLoading(false);
-  }, [tournamentId, t]);
+  }, [source, tournamentId, t]);
 
   useEffect(() => {
     setLoading(true);
     void load();
   }, [load, refetchSignal]);
 
-  const isOrganizer = !!currentUser && !!tournament && currentUser.uid === tournament.organizerUid;
+  const isOrganizer = !!local || (!!currentUser && !!tournament && currentUser.uid === tournament.organizerUid);
   const isRegistered = !!currentUser && registrations.some((r) => r.uid === currentUser.uid);
 
   const runAction = async (action: () => Promise<any>) => {
     setActionPending(true);
+    setError(null);
     try {
       const res = await action();
-      if (res && !res.error) {
+      if (res?.error) {
+        setError(res.error);
+      } else if (res) {
         notifyChanged();
         await load();
       }
@@ -237,6 +265,17 @@ function TournamentDetail({
     } finally {
       setActionPending(false);
     }
+  };
+
+  const handleDelete = async () => {
+    if (!local) return;
+    if (!deleteConfirm) {
+      setDeleteConfirm(true);
+      return;
+    }
+    const res = await local.remove(tournamentId);
+    if (res.error) setError(res.error);
+    else onBack();
   };
 
   if (loading) {
@@ -269,14 +308,29 @@ function TournamentDetail({
           >
             <ArrowLeft size={14} /> {t("tournamentPage.backToTournaments")}
           </button>
-          <button
-            onClick={() => void handleRefresh()}
-            disabled={actionPending}
-            className="flex items-center gap-1 text-xs px-2 py-1 rounded border transition-colors disabled:opacity-40"
-            style={{ borderColor: "var(--v2-border)", color: "var(--v2-muted)" }}
-          >
-            <RefreshCcw size={12} /> {t("playerProfilePage.refresh")}
-          </button>
+          {local ? (
+            <button
+              onClick={() => void handleDelete()}
+              onBlur={() => setDeleteConfirm(false)}
+              className="flex items-center gap-1 text-xs px-2 py-1 rounded border transition-colors"
+              style={{
+                borderColor: deleteConfirm ? "#ef4444" : "var(--v2-border)",
+                color: deleteConfirm ? "#ef4444" : "var(--v2-muted)",
+              }}
+            >
+              <Trash2 size={12} />{" "}
+              {deleteConfirm ? t("tournamentPage.clickAgainToDelete") : t("tournamentPage.deleteTournament")}
+            </button>
+          ) : (
+            <button
+              onClick={() => void handleRefresh()}
+              disabled={actionPending}
+              className="flex items-center gap-1 text-xs px-2 py-1 rounded border transition-colors disabled:opacity-40"
+              style={{ borderColor: "var(--v2-border)", color: "var(--v2-muted)" }}
+            >
+              <RefreshCcw size={12} /> {t("playerProfilePage.refresh")}
+            </button>
+          )}
         </div>
 
         <div>
@@ -313,7 +367,7 @@ function TournamentDetail({
         {error && <p className="text-xs" style={{ color: "#f87171" }}>{error}</p>}
 
         {/* Registration */}
-        {currentUser && tournament.status === "registration_open" && (
+        {!local && currentUser && tournament.status === "registration_open" && (
           <div
             className="rounded-lg border px-4 py-3 flex items-center justify-between"
             style={{ borderColor: "var(--v2-border)", background: "var(--v2-surface)" }}
@@ -352,9 +406,9 @@ function TournamentDetail({
           >
             <div className="flex items-center justify-between">
               <p className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: "var(--v2-muted)" }}>
-                {t("tournamentPage.registrants")}
+                {local ? t("tournamentPage.players") : t("tournamentPage.registrants")}
               </p>
-              {isOrganizer && (
+              {isOrganizer && !local && (
                 <div className="flex items-center gap-1.5">
                   <input
                     type="number"
@@ -380,9 +434,15 @@ function TournamentDetail({
                 </div>
               )}
             </div>
+            {local && (
+              <AddPlayerForm
+                disabled={actionPending}
+                onAdd={async (name) => !(await runAction(() => local.addPlayer(tournamentId, name)))?.error}
+              />
+            )}
             {registrations.length === 0 ? (
               <p className="text-xs" style={{ color: "var(--v2-muted)" }}>
-                {t("tournamentPage.noRegistrantsYet")}
+                {local ? t("tournamentPage.noPlayersYet") : t("tournamentPage.noRegistrantsYet")}
               </p>
             ) : (
               <ul className="space-y-1">
@@ -401,8 +461,9 @@ function TournamentDetail({
                     </span>
                     {isOrganizer && (
                       <button
-                        onClick={() => void runAction(() => api.removeTournamentRegistration(auth, tournamentId, r.uid))}
+                        onClick={() => void runAction(() => source.removePlayer(tournamentId, r.uid))}
                         disabled={actionPending}
+                        aria-label={t("tournamentPage.removePlayer", { name: r.userName })}
                         className="disabled:opacity-40"
                         style={{ color: "var(--v2-muted)" }}
                       >
@@ -425,14 +486,14 @@ function TournamentDetail({
             <p className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: "var(--v2-muted)" }}>
               {t("tournamentPage.organizerOnly")}
             </p>
-            {(tournament.status === "registration_open" || tournament.status === "seeding") && (
+            {!local && (tournament.status === "registration_open" || tournament.status === "seeding") && (
               <div className="flex items-center gap-1.5 pb-1">
                 <label className="text-[10px]" style={{ color: "var(--v2-muted)" }}>
                   {t("tournamentPage.seedingMethod")}
                 </label>
                 <select
                   value={seedBy}
-                  onChange={(e) => setSeedBy(e.target.value as "registration" | "rating")}
+                  onChange={(e) => setSeedBy(e.target.value as SeedBy)}
                   className="text-xs px-1.5 py-0.5 rounded border outline-none"
                   style={{ background: "var(--v2-hover)", borderColor: "var(--v2-border)", color: "var(--v2-text)" }}
                 >
@@ -449,7 +510,7 @@ function TournamentDetail({
               {tournament.status === "registration_open" && (
                 <>
                   <button
-                    onClick={() => void runAction(() => api.startTournament(auth, tournamentId, seedBy))}
+                    onClick={() => void runAction(() => source.start(tournamentId, seedBy))}
                     disabled={actionPending}
                     className="text-xs px-3 py-1.5 rounded transition-colors disabled:opacity-40"
                     style={{ background: "var(--v2-accent)", color: "var(--v2-accent-fg)" }}
@@ -457,7 +518,7 @@ function TournamentDetail({
                     {t("tournamentPage.startTournament")}
                   </button>
                   <button
-                    onClick={() => void runAction(() => api.generateTournamentBracket(auth, tournamentId, seedBy))}
+                    onClick={() => void runAction(() => source.generateBracket(tournamentId, seedBy))}
                     disabled={actionPending}
                     className="text-xs px-3 py-1.5 rounded border transition-colors disabled:opacity-40"
                     style={{ borderColor: "var(--v2-border)", color: "var(--v2-muted)" }}
@@ -469,7 +530,7 @@ function TournamentDetail({
               {tournament.status === "seeding" && (
                 <>
                   <button
-                    onClick={() => void runAction(() => api.startTournament(auth, tournamentId, seedBy))}
+                    onClick={() => void runAction(() => source.start(tournamentId, seedBy))}
                     disabled={actionPending}
                     className="text-xs px-3 py-1.5 rounded transition-colors disabled:opacity-40"
                     style={{ background: "var(--v2-accent)", color: "var(--v2-accent-fg)" }}
@@ -477,7 +538,7 @@ function TournamentDetail({
                     {t("tournamentPage.startTournament")}
                   </button>
                   <button
-                    onClick={() => void runAction(() => api.generateTournamentBracket(auth, tournamentId, seedBy))}
+                    onClick={() => void runAction(() => source.generateBracket(tournamentId, seedBy))}
                     disabled={actionPending}
                     className="text-xs px-3 py-1.5 rounded border transition-colors disabled:opacity-40"
                     style={{ borderColor: "var(--v2-border)", color: "var(--v2-muted)" }}
@@ -488,7 +549,7 @@ function TournamentDetail({
               )}
               {tournament.status === "in_progress" && (
                 <button
-                  onClick={() => void runAction(() => api.pauseTournament(auth, tournamentId))}
+                  onClick={() => void runAction(() => source.pause(tournamentId))}
                   disabled={actionPending}
                   className="text-xs px-3 py-1.5 rounded border transition-colors disabled:opacity-40"
                   style={{ borderColor: "var(--v2-border)", color: "var(--v2-muted)" }}
@@ -498,7 +559,7 @@ function TournamentDetail({
               )}
               {tournament.status === "paused" && (
                 <button
-                  onClick={() => void runAction(() => api.resumeTournament(auth, tournamentId))}
+                  onClick={() => void runAction(() => source.resume(tournamentId))}
                   disabled={actionPending}
                   className="text-xs px-3 py-1.5 rounded transition-colors disabled:opacity-40"
                   style={{ background: "var(--v2-accent)", color: "var(--v2-accent-fg)" }}
@@ -512,7 +573,7 @@ function TournamentDetail({
                     setCancelConfirm(true);
                     return;
                   }
-                  void runAction(() => api.cancelTournament(auth, tournamentId));
+                  void runAction(() => source.cancel(tournamentId));
                 }}
                 onBlur={() => setCancelConfirm(false)}
                 disabled={actionPending}
@@ -536,12 +597,12 @@ function TournamentDetail({
             registrations={registrations}
             isOrganizer={isOrganizer}
             onReportWinner={(matchId, winnerUid) =>
-              void runAction(() => api.reportTournamentMatch(auth, tournamentId, matchId, winnerUid))
+              void runAction(() => source.reportMatch(tournamentId, matchId, winnerUid))
             }
             onAssignSlot={(matchId, slotNum, uid) =>
-              void runAction(() => api.assignTournamentSlot(auth, tournamentId, matchId, slotNum, uid))
+              void runAction(() => source.assignSlot(tournamentId, matchId, slotNum, uid))
             }
-            onRevertMatch={(matchId) => void runAction(() => api.revertTournamentMatch(auth, tournamentId, matchId))}
+            onRevertMatch={(matchId) => void runAction(() => source.revertMatch(tournamentId, matchId))}
           />
         )}
       </div>
@@ -552,7 +613,7 @@ function TournamentDetail({
           registrationCount={registrations.length}
           onClose={() => setEditOpen(false)}
           onSave={async (params) => {
-            const res = await api.updateTournament(auth, tournamentId, params);
+            const res = await source.update(tournamentId, params);
             if (res && !res.error) {
               setEditOpen(false);
               notifyChanged();
@@ -569,28 +630,45 @@ function TournamentDetail({
 
 // ── Page ───────────────────────────────────────────────────────────────────────
 
-export function TournamentPage({
-  currentUser,
-  tournamentChangeSignals,
-  sendTournamentSubscribe,
-  sendTournamentUnsubscribe,
-  notifyTournamentChanged,
-}: TournamentPageProps) {
+export function TournamentPage({ currentUser, liveUpdates }: TournamentPageProps) {
+  const { t } = useTranslation();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tab, setTab] = useState<TournamentTab>(liveUpdates ? "online" : "local");
+  const local = tab === "local" ? localTournaments : undefined;
+  const source = local ?? onlineTournaments;
 
   if (selectedId) {
     return (
       <TournamentDetail
         tournamentId={selectedId}
+        source={source}
+        local={local}
         currentUser={currentUser}
         onBack={() => setSelectedId(null)}
-        tournamentChangeSignals={tournamentChangeSignals}
-        sendTournamentSubscribe={sendTournamentSubscribe}
-        sendTournamentUnsubscribe={sendTournamentUnsubscribe}
-        notifyTournamentChanged={notifyTournamentChanged}
+        liveUpdates={liveUpdates ?? NO_LIVE_UPDATES}
       />
     );
   }
 
-  return <TournamentList onSelect={setSelectedId} onCreated={setSelectedId} />;
+  return (
+    <TournamentList
+      key={tab}
+      source={source}
+      isLocal={!!local}
+      tabs={
+        liveUpdates && (
+          <SegmentedTabs
+            active={tab}
+            onChange={setTab}
+            tabs={[
+              { id: "online", label: t("tournamentPage.tabOnline") },
+              { id: "local", label: t("tournamentPage.tabLocal") },
+            ]}
+          />
+        )
+      }
+      onSelect={setSelectedId}
+      onCreated={setSelectedId}
+    />
+  );
 }

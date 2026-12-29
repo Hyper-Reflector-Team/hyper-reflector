@@ -10,6 +10,7 @@ import { LobbyPage } from "./pages/LobbyPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
 import { GuestPlayPage } from "./pages/GuestPlayPage";
+import { OfflinePage } from "./pages/OfflinePage";
 import { CodeMatchPage } from "./pages/CodeMatchPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { LabPage } from "./pages/LabPage";
@@ -197,7 +198,7 @@ function AppV2Inner() {
   const { vars } = useV2Theme();
 
   const [authState, setAuthState] = useState<AuthState>("loading");
-  const [authView, setAuthView] = useState<"login" | "signup" | "guest">("login");
+  const [authView, setAuthView] = useState<"login" | "signup" | "guest" | "offline">("login");
   const [user, setUser] = useState<V2User | null>(null);
   const [page, setPage] = useState<Page>("lobby");
   const [viewingProfileId, setViewingProfileId] = useState<string | null>(null);
@@ -445,8 +446,13 @@ function AppV2Inner() {
         <div className="h-full">
           {authView === "signup" && <SignupPage onBack={() => setAuthView("login")} />}
           {authView === "guest" && <GuestPlayPage onBack={() => setAuthView("login")} />}
+          {authView === "offline" && <OfflinePage onSignIn={() => setAuthView("login")} />}
           {authView === "login" && (
-            <LoginPage onSignup={() => setAuthView("signup")} onPlayAsGuest={() => setAuthView("guest")} />
+            <LoginPage
+              onSignup={() => setAuthView("signup")}
+              onPlayAsGuest={() => setAuthView("guest")}
+              onUseOffline={() => setAuthView("offline")}
+            />
           )}
         </div>
       )}
@@ -566,10 +572,12 @@ function AppV2Inner() {
               {page === "pools" && (
                 <TournamentPage
                   currentUser={effectiveUser}
-                  tournamentChangeSignals={tournamentChangeSignals}
-                  sendTournamentSubscribe={sendTournamentSubscribe}
-                  sendTournamentUnsubscribe={sendTournamentUnsubscribe}
-                  notifyTournamentChanged={notifyTournamentChanged}
+                  liveUpdates={{
+                    tournamentChangeSignals,
+                    sendTournamentSubscribe,
+                    sendTournamentUnsubscribe,
+                    notifyTournamentChanged,
+                  }}
                 />
               )}
             </main>
