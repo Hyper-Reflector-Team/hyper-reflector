@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { useSettingsStore } from '../state/store'
 // @ts-ignore
-import keys from '../private/keys'
+import { SIGNAL_URL } from '../external-api/serverUrls'
 import type { V2User, V2Message, V2Lobby, ConnectionStatus } from '../types'
 import {
   initWebRTC,
@@ -511,7 +511,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     // and the new socket's onclose bails out without scheduling another reconnect.
     intentionalCloseRef.current = false
     setStatus('connecting')
-    const url = `ws://${keys.COTURN_IP}:${keys.SIGNAL_PORT ?? '3004'}`
+    const url = SIGNAL_URL
     const socket = new WebSocket(url)
     socketRef.current = socket
 

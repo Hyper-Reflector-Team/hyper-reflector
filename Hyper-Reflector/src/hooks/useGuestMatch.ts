@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 // @ts-ignore
-import keys from '../private/keys'
+import { SIGNAL_URL } from '../external-api/serverUrls'
 import { startProxyMatch } from '../match'
 import { onMatchEnd, parseMatchStart } from '../match/matchStart'
 import { useCodeMatch } from './useCodeMatch'
@@ -25,7 +25,7 @@ export function useGuestMatch(playerName: string) {
     }
     if (current?.readyState === WebSocket.CONNECTING) return false
 
-    const socket = new WebSocket(`ws://${keys.COTURN_IP}:${keys.SIGNAL_PORT ?? '3004'}`)
+    const socket = new WebSocket(SIGNAL_URL)
     socketRef.current = socket
     socket.onopen = () => socket.send(message)
     socket.onmessage = event => {

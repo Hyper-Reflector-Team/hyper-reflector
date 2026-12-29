@@ -11,8 +11,9 @@
     {
       "identifier": "http:default",
       "allow": [
-        "http://*:8080/*",
-        "http://*:3004/*"
+        "https://server.hyper-reflector.com/*",
+        "http://127.0.0.1:8080/*",
+        "http://localhost:8080/*"
       ],
       "deny": [
         {

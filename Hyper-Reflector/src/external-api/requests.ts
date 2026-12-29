@@ -1,15 +1,14 @@
-import keys from '../private/keys'
+import { API_URL } from './serverUrls'
 import { firebaseConfig } from '../private/firebase'
 type TUserTitle = { title: string; bgColor?: string; border?: string; color?: string; [key: string]: any }
 import { fetch } from '@tauri-apps/plugin-http';
 import type { GameResult } from '../match/matchReport'
 
-const SERVER = keys.COTURN_IP
 const UPLOAD_ATTEMPTS = 3
 const UPLOAD_RETRY_MS = 2_000
 const UPLOAD_TIMEOUT_MS = 10_000
 
-// await fetch(`http://${SERVER}:${keys.API_PORT}/logged-in`, {
+// await fetch(`${API_URL}/logged-in`, {
 //     method: "POST",
 //     headers: { "Content-Type": "application/json" },
 //     body: JSON.stringify({
@@ -31,9 +30,7 @@ async function addLoggedInUser(auth) {
         const idToken = await auth.currentUser.getIdToken().then((res) => res)
         try {
             console.log('user attempting login test')
-            // ${keys.COTURN_IP}
-            // works but maybe we should move to an ssl cert for https
-            fetch(`http://${SERVER}:${keys.API_PORT}/logged-in`, {
+            fetch(`${API_URL}/logged-in`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -52,7 +49,7 @@ async function addLoggedInUser(auth) {
 
 async function getLoggedInUser(userEmail: string) {
     try {
-        const response = await fetch(`http://${SERVER}:${keys.API_PORT}/get-logged-in`, {
+        const response = await fetch(`${API_URL}/get-logged-in`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -80,9 +77,7 @@ async function removeLoggedInUser(auth) {
         const idToken = await auth.currentUser.getIdToken().then((res) => res)
         console.log(idToken)
         try {
-            // ${keys.COTURN_IP}
-            // works but maybe we should move to an ssl cert for https
-            fetch(`http://${SERVER}:${keys.API_PORT}/log-out`, {
+            fetch(`${API_URL}/log-out`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -102,7 +97,7 @@ async function removeLoggedInUser(auth) {
 async function updateUserData(auth, userData) {
     if (!checkCurrentAuthState(auth)) throw new Error('not logged in')
     const idToken = await auth.currentUser.getIdToken()
-    const response = await fetch(`http://${SERVER}:${keys.API_PORT}/update-user-data`, {
+    const response = await fetch(`${API_URL}/update-user-data`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
@@ -116,7 +111,7 @@ async function getUserData(auth, userId) {
     if (checkCurrentAuthState(auth)) {
         const idToken = await auth.currentUser.getIdToken().then((res) => res)
         try {
-            const response = await fetch(`http://${SERVER}:${keys.API_PORT}/get-user-data`, {
+            const response = await fetch(`${API_URL}/get-user-data`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -145,7 +140,7 @@ async function createAccount(auth, name, email) {
         const idToken = await auth.currentUser.getIdToken().then((res) => res)
         try {
             console.log('trying on main to create account', name, email)
-            const response = await fetch(`http://${SERVER}:${keys.API_PORT}/create-account`, {
+            const response = await fetch(`${API_URL}/create-account`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -173,7 +168,7 @@ async function getUserByAuth(auth) {
     if (checkCurrentAuthState(auth)) {
         const idToken = await auth.currentUser.getIdToken().then((res) => res)
         try {
-            const response = await fetch(`http://${SERVER}:${keys.API_PORT}/get-user-auth`, {
+            const response = await fetch(`${API_URL}/get-user-auth`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -227,7 +222,7 @@ async function autoLogin(refreshToken: string) {
 
 async function getCustomToken(idToken: string) {
     try {
-        const response = await fetch(`http://${SERVER}:${keys.API_PORT}/get-custom-token`, {
+        const response = await fetch(`${API_URL}/get-custom-token`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -256,7 +251,7 @@ async function uploadMatchResult(auth, result: GameResult) {
         if (!checkCurrentAuthState(auth)) return
         try {
             const idToken = await auth.currentUser.getIdToken()
-            const response = await fetch(`http://${SERVER}:${keys.API_PORT}/upload-match`, {
+            const response = await fetch(`${API_URL}/upload-match`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -278,7 +273,7 @@ async function getUserMatches(auth, userId, lastMatchId = null, firstMatchId = n
     if (checkCurrentAuthState(auth)) {
         const idToken = await auth.currentUser.getIdToken().then((res) => res)
         try {
-            const response = await fetch(`http://${SERVER}:${keys.API_PORT}/get-user-matches`, {
+            const response = await fetch(`${API_URL}/get-user-matches`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -310,7 +305,7 @@ async function getGlobalSet(auth, userId, matchId = null) {
     if (checkCurrentAuthState(auth)) {
         const idToken = await auth.currentUser.getIdToken().then((res) => res)
         try {
-            const response = await fetch(`http://${SERVER}:${keys.API_PORT}/get-global-set`, {
+            const response = await fetch(`${API_URL}/get-global-set`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -340,7 +335,7 @@ async function getGlobalStats(auth, userId) {
     if (checkCurrentAuthState(auth)) {
         const idToken = await auth.currentUser.getIdToken().then((res) => res)
         try {
-            const response = await fetch(`http://${SERVER}:${keys.API_PORT}/get-global-stats`, {
+            const response = await fetch(`${API_URL}/get-global-stats`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -370,7 +365,7 @@ async function getPlayerStats(auth, userId) {
     if (checkCurrentAuthState(auth)) {
         const idToken = await auth.currentUser.getIdToken().then((res) => res)
         try {
-            const response = await fetch(`http://${SERVER}:${keys.API_PORT}/get-player-stats`, {
+            const response = await fetch(`${API_URL}/get-player-stats`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -400,7 +395,7 @@ async function getAllTitles(auth, userId) {
     if (checkCurrentAuthState(auth)) {
         const idToken = await auth.currentUser.getIdToken().then((res) => res)
         try {
-            const response = await fetch(`http://${SERVER}:${keys.API_PORT}/get-titles`, {
+            const response = await fetch(`${API_URL}/get-titles`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -430,7 +425,7 @@ async function getConditionalFlairs(auth) {
     const idToken = await auth.currentUser.getIdToken().then((res) => res)
     try {
         const response = await fetch(
-            `http://${SERVER}:${keys.API_PORT}/admin/get-conditional-flairs`,
+            `${API_URL}/admin/get-conditional-flairs`,
             {
                 method: 'POST',
                 headers: {
@@ -460,7 +455,7 @@ async function createTitleFlair(auth, flair: TUserTitle) {
     const idToken = await auth.currentUser.getIdToken().then((res) => res)
     try {
         const response = await fetch(
-            `http://${SERVER}:${keys.API_PORT}/admin/create-title-flair`,
+            `${API_URL}/admin/create-title-flair`,
             {
                 method: 'POST',
                 headers: {
@@ -490,7 +485,7 @@ async function createConditionalFlair(auth, flair: TUserTitle) {
     const idToken = await auth.currentUser.getIdToken().then((res) => res)
     try {
         const response = await fetch(
-            `http://${SERVER}:${keys.API_PORT}/admin/create-conditional-flair`,
+            `${API_URL}/admin/create-conditional-flair`,
             {
                 method: 'POST',
                 headers: {
@@ -520,7 +515,7 @@ async function grantConditionalFlair(auth, targetUid: string, flair: TUserTitle)
     const idToken = await auth.currentUser.getIdToken().then((res) => res)
     try {
         const response = await fetch(
-            `http://${SERVER}:${keys.API_PORT}/admin/grant-conditional-flair`,
+            `${API_URL}/admin/grant-conditional-flair`,
             {
                 method: 'POST',
                 headers: {
@@ -549,7 +544,7 @@ async function searchUsers(auth, query: string, cursor?: string | null, limit = 
     if (!checkCurrentAuthState(auth)) return
     const idToken = await auth.currentUser.getIdToken().then((res) => res)
     try {
-        const response = await fetch(`http://${SERVER}:${keys.API_PORT}/search-users`, {
+        const response = await fetch(`${API_URL}/search-users`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -580,7 +575,7 @@ async function setSidePreference(
     if (!checkCurrentAuthState(auth) || !params?.opponentUid) return null
     const idToken = await auth.currentUser.getIdToken().then((res) => res)
     try {
-        const response = await fetch(`http://${SERVER}:${keys.API_PORT}/mini-game/side-selection`, {
+        const response = await fetch(`${API_URL}/mini-game/side-selection`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -611,7 +606,7 @@ async function tournamentPost(auth, path: string, body: Record<string, unknown> 
     if (!checkCurrentAuthState(auth)) return { error: 'not-logged-in' }
     const idToken = await auth.currentUser.getIdToken().then((res) => res)
     try {
-        const response = await fetch(`http://${SERVER}:${keys.API_PORT}/tournament/${path}`, {
+        const response = await fetch(`${API_URL}/tournament/${path}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ idToken: idToken || 'not real', ...body }),
@@ -705,7 +700,7 @@ async function getLeaderboard(
     const { sortBy = 'elo', cursor = null, limit = 25 } = options
     const idToken = await auth.currentUser.getIdToken().then((res) => res)
     try {
-        const response = await fetch(`http://${SERVER}:${keys.API_PORT}/get-leaderboard`, {
+        const response = await fetch(`${API_URL}/get-leaderboard`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
