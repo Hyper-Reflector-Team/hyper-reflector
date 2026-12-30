@@ -510,6 +510,20 @@
     "signOut": "Sign out",
     "useAppAccount": "Use the same account as in the Hyper Reflector app. New accounts are made in the app."
   },
+  "replays": {
+    "title": "Replays",
+    "recent": "Recent replays",
+    "keptFor": "Replays are kept for 7 days.",
+    "watch": "Watch",
+    "download": "Download",
+    "viewCount_one": "{{count}} view",
+    "viewCount_other": "{{count}} views",
+    "savedTo": "Saved to {{path}}",
+    "failed": "Could not open the replay: {{reason}}",
+    "loadFailed": "Could not load replays. Please try again.",
+    "none": "No replays yet.",
+    "noneFound": "No replays found for \"{{term}}\"."
+  },
   "playersPage": {
     "rankings": "Rankings",
     "myProfile": "My profile",

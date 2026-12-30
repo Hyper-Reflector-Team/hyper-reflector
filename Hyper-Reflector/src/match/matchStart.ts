@@ -1,6 +1,9 @@
 import { listen } from '@tauri-apps/api/event'
 import { isTauriEnv } from '../utils/pathSettings'
 
+/** The server's recording of a match. Missing when the match isn't recorded. */
+export type MatchRecording = { port: number; sessionId: number }
+
 export type MatchStart = {
     matchId: string
     ticket: string
@@ -11,9 +14,16 @@ export type MatchStart = {
     serverPort?: number
     gameName?: string
     hasGuest: boolean
+    replay?: MatchRecording
 }
 
 const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
+
+export function parseRecording(value: unknown): MatchRecording | undefined {
+    const { port, sessionId } = (value ?? {}) as Partial<MatchRecording>
+    const isUsable = (id: unknown): id is number => Number.isSafeInteger(id) && Number(id) > 0
+    return isUsable(port) && port <= 65535 && isUsable(sessionId) ? { port, sessionId } : undefined
+}
 
 export function parseMatchStart(payload: Record<string, unknown>): MatchStart | null {
     const matchId = text(payload.matchId)
@@ -30,6 +40,7 @@ export function parseMatchStart(payload: Record<string, unknown>): MatchStart | 
         serverPort: payload.serverPort !== undefined ? Number(payload.serverPort) : undefined,
         gameName: text(payload.gameName),
         hasGuest: payload.hasGuest === true,
+        replay: parseRecording(payload.replay),
     }
 }
 

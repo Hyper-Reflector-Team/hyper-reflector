@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Badge, Button, Divider, IconButton, Panel, Row, Spinner, Stack, Text, Versus } from "../../ui";
 import { UnconfirmedBadge } from "../UnconfirmedBadge";
 import { GameStats } from "./GameStats";
+import { ReplayActions } from "./ReplayActions";
 import type { MatchCharEntry, MatchDetail, PlayerMatch } from "./types";
 
 const Summary = styled(Stack)`
@@ -123,6 +124,14 @@ export function MatchCard({ match, expanded, loading, detail, onToggle, onOpenPr
           <Text size="sm" tone="muted">{t("playerProfilePage.vs")}</Text>
         </Versus>
       </Summary>
+      {match.replay && (
+        <>
+          <Divider />
+          <Stack pad="sm">
+            <ReplayActions key={match.replay.id} replay={match.replay} />
+          </Stack>
+        </>
+      )}
       {expanded && (
         <>
           <Divider />

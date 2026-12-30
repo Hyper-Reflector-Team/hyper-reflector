@@ -14,7 +14,7 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, UNIX_EPOCH},
 };
-use tauri::{AppHandle, Emitter, EventTarget, State};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, State};
 use tauri_plugin_shell::{process::CommandChild, ShellExt};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -521,6 +521,41 @@ pub fn delete_replay_file(path: String) -> Result<(), String> {
 
     std::fs::remove_file(&target)
         .map_err(|e| format!("Could not delete {}: {}", target.display(), e))
+}
+
+const MAX_REPLAY_BYTES: usize = 32 * 1024 * 1024;
+
+/// Save a replay fetched from the server and return where it went: the Downloads folder when the
+/// player asked for the file, or the app's cache when it is only needed for playback. The name
+/// comes from a number, so nothing the server or the page sends can choose the path.
+#[tauri::command]
+pub async fn save_replay_file(
+    app: AppHandle,
+    replay_id: u64,
+    bytes: Vec<u8>,
+    to_downloads: bool,
+) -> Result<String, String> {
+    if bytes.is_empty() || bytes.len() > MAX_REPLAY_BYTES {
+        return Err("The replay is empty or too large.".into());
+    }
+    let dir = if to_downloads {
+        app.path().download_dir().map_err(|e| e.to_string())?
+    } else {
+        app.path()
+            .app_cache_dir()
+            .map_err(|e| e.to_string())?
+            .join("replays")
+    };
+    write_replay(&dir, replay_id, &bytes)
+}
+
+fn write_replay(dir: &Path, replay_id: u64, bytes: &[u8]) -> Result<String, String> {
+    std::fs::create_dir_all(dir)
+        .map_err(|e| format!("Could not create {}: {}", dir.display(), e))?;
+    let path = dir.join(format!("hyper-reflector-{}.replay", replay_id));
+    std::fs::write(&path, bytes)
+        .map_err(|e| format!("Could not save {}: {}", path.display(), e))?;
+    Ok(path.to_string_lossy().to_string())
 }
 
 #[derive(Serialize)]

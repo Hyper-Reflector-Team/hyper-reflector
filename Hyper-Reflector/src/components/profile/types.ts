@@ -13,6 +13,9 @@ export type PlayerStats = {
 
 export type MatchCharEntry = { char: string | null; super?: number | null };
 
+/** Only there while the recording is kept and finished. */
+export type MatchReplayInfo = { id: number; views: number; size?: number };
+
 export type PlayerMatch = {
   id?: string;
   sessionId?: string;
@@ -24,6 +27,7 @@ export type PlayerMatch = {
   p1Wins?: number;
   p2Wins?: number;
   unconfirmedGames?: number;
+  replay?: MatchReplayInfo;
   // legacy single-value fields (old sessions)
   player1Char?: string;
   player2Char?: string;

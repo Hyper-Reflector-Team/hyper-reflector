@@ -20,8 +20,8 @@ mod palette;
 mod replay;
 use replay::{
     delete_replay_file, list_replay_files, replay_appliance_status, replay_request_session,
-    resolve_replay_data_dir, start_replay_appliance, stop_replay_appliance, watch_replay,
-    ApplianceState,
+    resolve_replay_data_dir, save_replay_file, start_replay_appliance, stop_replay_appliance,
+    watch_replay, ApplianceState,
 };
 
 // This saves the child process
@@ -734,7 +734,8 @@ pub fn run() {
             list_replay_files,
             watch_replay,
             resolve_replay_data_dir,
-            delete_replay_file
+            delete_replay_file,
+            save_replay_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

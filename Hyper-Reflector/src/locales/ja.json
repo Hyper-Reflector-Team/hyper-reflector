@@ -510,6 +510,20 @@
     "signOut": "Sign out",
     "useAppAccount": "Hyper Reflectorアプリと同じアカウントでサインインしてください。新しいアカウントはアプリで作成できます。"
   },
+  "replays": {
+    "title": "リプレイ",
+    "recent": "最近のリプレイ",
+    "keptFor": "リプレイは7日間保存されます。",
+    "watch": "見る",
+    "download": "ダウンロード",
+    "viewCount_one": "再生 {{count}} 回",
+    "viewCount_other": "再生 {{count}} 回",
+    "savedTo": "保存先: {{path}}",
+    "failed": "リプレイを開けませんでした: {{reason}}",
+    "loadFailed": "リプレイを読み込めませんでした。もう一度お試しください。",
+    "none": "リプレイはまだありません。",
+    "noneFound": "「{{term}}」のリプレイは見つかりませんでした。"
+  },
   "playersPage": {
     "rankings": "Rankings",
     "myProfile": "My profile",

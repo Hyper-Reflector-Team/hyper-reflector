@@ -4,6 +4,7 @@ import keys from '../private/keys'
 import { useSettingsStore, useUserStore } from '../state/store'
 import { ensureDefaultEmulatorPath, resolveMatchLuaPath } from '../utils/pathSettings'
 import { DEFAULT_GAME_ROM, GAMES } from '../games'
+import type { MatchRecording } from './matchStart'
 
 type ProxyMatchArgs = {
     player: { uid: string; name: string }
@@ -14,6 +15,7 @@ type ProxyMatchArgs = {
     serverHost?: string
     serverPort?: number
     gameName?: string | null
+    replay?: MatchRecording
 }
 
 type MockMatchArgs = {
@@ -21,6 +23,8 @@ type MockMatchArgs = {
     opponentName?: string
     gameName?: string | null
     playerSlot: 0 | 1
+    playerName?: string
+    replay?: MatchRecording
 }
 
 type ReplayApplianceInfo = {
@@ -39,16 +43,11 @@ export const REPLAY_TEST_SESSION_ID = 12345
 // has to agree with what the emulator actually sends.
 export const REPLAY_INPUT_SIZE_PER_PLAYER = 5
 
-const REPLAY_UDP_PORT = 7002
-
-// The emulator only takes a numeric address. The test session only records the default game.
-function serverReplayAppliance(romName: string): ReplayApplianceInfo | undefined {
-    if (romName !== DEFAULT_GAME_ROM) return undefined
-    return {
-        host: keys.COTURN_IP === 'localhost' ? '127.0.0.1' : keys.COTURN_IP,
-        udpPort: REPLAY_UDP_PORT,
-        sessionId: REPLAY_TEST_SESSION_ID,
-    }
+// The appliance shares the match server's address. The emulator only takes a numeric one.
+function replayTarget(replay?: MatchRecording | null, serverHost: string = keys.COTURN_IP): ReplayApplianceInfo | undefined {
+    const host = serverHost === 'localhost' ? '127.0.0.1' : serverHost
+    if (!replay || !/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return undefined
+    return { host, udpPort: replay.port, sessionId: replay.sessionId }
 }
 
 type SpectateRelayInfo = {
@@ -79,6 +78,7 @@ export async function startProxyMatch({
     serverHost,
     serverPort,
     gameName,
+    replay,
 }: ProxyMatchArgs): Promise<void> {
     labTestMatchActive = false
     if (!useSettingsStore.getState().emulatorPath?.trim()) await ensureDefaultEmulatorPath()
@@ -106,6 +106,7 @@ export async function startProxyMatch({
         delay: delayValue,
         luaPath: matchLuaPath,
         rom: romName,
+        replay: replayTarget(replay, resolvedServerHost),
     })
 
     if (matchLuaPath) {
@@ -139,24 +140,24 @@ export async function startProxyMatch({
 
 export async function startMockMatch({
     matchId,
+    playerName: givenName,
     opponentName,
     gameName,
     playerSlot,
+    replay: recording,
 }: MockMatchArgs): Promise<void> {
     labTestMatchActive = false
+    if (!useSettingsStore.getState().emulatorPath?.trim()) await ensureDefaultEmulatorPath()
     const { emulatorPath, ggpoDelay, trainingPath, labMusicMuted } = useSettingsStore.getState()
     const { globalUser } = useUserStore.getState()
 
-    if (!emulatorPath || !emulatorPath.trim().length) {
-        console.error('[v2] startMockMatch: emulator path not set')
-        return
-    }
+    if (!emulatorPath?.trim()) throw new Error('emulator path not set')
 
-    const playerName = globalUser?.userName || globalUser?.userEmail || 'Player 1'
+    const replay = replayTarget(recording)
+    const playerName = givenName || globalUser?.userName || globalUser?.userEmail || 'Player 1'
     const opponentDisplayName = opponentName || 'Mock Opponent'
     const romName = typeof gameName === 'string' && gameName.trim().length ? gameName.trim() : DEFAULT_GAME_ROM
     const delay = Number.parseInt(ggpoDelay || '0', 10) || 0
-    const replay = serverReplayAppliance(romName)
 
     const primaryPorts = playerSlot === 0 ? { local: 7000, remote: 7001 } : { local: 7001, remote: 7000 }
     const opponentPorts = playerSlot === 0 ? { local: 7001, remote: 7000 } : { local: 7000, remote: 7001 }
@@ -353,12 +354,6 @@ export async function startMockReplayMatch({
         invoke('launch_emulator', { exePath: emulatorPath, args: playerArgs, matchId, musicVolume }),
         invoke('launch_emulator', { exePath: emulatorPath, args: opponentArgs, matchId, musicVolume }),
     ])
-}
-
-/** Records a match between the debug lobby's mock users on the server. */
-export async function recordMockUsers(): Promise<void> {
-    const replay = serverReplayAppliance(DEFAULT_GAME_ROM)
-    if (replay) await startMockReplayMatch(replay)
 }
 
 type SpectateWatchArgsOptions = {

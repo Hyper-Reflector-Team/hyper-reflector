@@ -1,12 +1,14 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GameStats } from "../components/players/GameStats";
 import { PLAYERS_PAGE_WIDTH } from "../components/players/pageWidth";
 import { PlayerProfile } from "../components/players/PlayerProfile";
 import { Rankings } from "../components/players/Rankings";
+import { Replays } from "../components/players/Replays";
 import type { V2User } from "../types";
 import { Heading, Row, Stack, Tabs } from "../ui";
 
-export type PlayersView = "rankings" | "me" | "stats";
+export type PlayersView = "rankings" | "replays" | "me" | "stats";
 
 type PlayersPageProps = {
   currentUser: V2User;
@@ -24,6 +26,8 @@ export function PlayersPage({
 }: PlayersPageProps) {
   const { t } = useTranslation();
   const shown = profileUid ? null : view;
+  const [hasOpenedReplays, setHasOpenedReplays] = useState(false);
+  if (shown === "replays" && !hasOpenedReplays) setHasOpenedReplays(true);
   const shownUid = profileUid ?? (view === "me" ? currentUser.uid : null);
 
   return (
@@ -39,6 +43,7 @@ export function PlayersPage({
           onChange={onChangeView}
           items={[
             { id: "rankings", label: t("playersPage.rankings") },
+            { id: "replays", label: t("replays.title") },
             { id: "me", label: t("playersPage.myProfile") },
             { id: "stats", label: t("playersPage.gameStats") },
           ]}
@@ -48,6 +53,9 @@ export function PlayersPage({
         {/* Kept while a profile is open, so going back finds the same search, filters and place in the list. */}
         <div style={{ height: "100%", display: shown === "rankings" ? "block" : "none" }}>
           <Rankings ownCountry={currentUser.countryCode} onOpenProfile={onOpenProfile} />
+        </div>
+        <div style={{ height: "100%", display: shown === "replays" ? "block" : "none" }}>
+          {hasOpenedReplays && <Replays onOpenProfile={onOpenProfile} />}
         </div>
         {shown === "stats" && <GameStats currentUser={currentUser} />}
         {shownUid && (

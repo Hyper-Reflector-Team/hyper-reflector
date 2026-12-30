@@ -11,7 +11,7 @@ import {
   declineCall as webrtcDeclineCall,
   closeConnectionWithUser,
 } from '../webRTC/WebPeer'
-import { isLabTestMatchActive, isMockUserId, recordMockUsers, startMockMatch, startMockSpectateMatch, startProxyMatch } from '../match'
+import { isLabTestMatchActive, isMockUserId, startMockMatch, startMockSpectateMatch, startProxyMatch } from '../match'
 import api from '../external-api/requests'
 import { auth } from '../utils/firebase'
 import { isTauriEnv } from '../utils/pathSettings'
@@ -23,6 +23,7 @@ import {
 } from '../utils/matchFiles'
 import { onMatchEnd, parseMatchStart } from '../match/matchStart'
 import { useCodeMatch } from './useCodeMatch'
+import { DEFAULT_GAME_ROM } from '../games'
 import { createMatchReport, currentMatchReport, recordGame, type MatchReport } from '../match/matchReport'
 import { peerLatencyManager } from '../webRTC/peerLatencyManager'
 
@@ -65,6 +66,8 @@ const MOCK_USER_2: V2User = {
   userEmail: 'mock2@hyper-reflector.test',
   isRankQueued: false,
 }
+
+type MockLaunch = { opponent: V2User; gameName: string | null; playerSlot: 0 | 1; playerName?: string; mustRecord?: boolean }
 
 function getMockUser(uid: string): V2User | null {
   if (uid === MOCK_USER_1.uid) return MOCK_USER_1
@@ -412,7 +415,9 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
         const next: Record<string, V2User[]> = {}
         for (const [lid, users] of Object.entries(prev)) {
           next[lid] = users.map(u =>
-            u.currentMatchId?.startsWith('local-match-') ? { ...u, currentMatchId: undefined } : u
+            u.currentMatchId?.startsWith('local-match-')
+              ? { ...u, currentMatchId: isMockUserId(u.uid) ? MOCK_DEMO_MATCH_ID : undefined }
+              : u
           )
         }
         allLobbyUsersRef.current = next
@@ -1273,6 +1278,32 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     } catch { return false }
   }, [])
 
+  /** Saved by the server for the developer's account only. For everyone else it's just a local match. */
+  const launchMockMatch = useCallback(async ({ opponent, gameName, playerSlot, playerName, mustRecord = false }: MockLaunch): Promise<void> => {
+    const pendingId = `mock-${Date.now()}`
+    activeMatchIdRef.current = pendingId
+    matchReportRef.current = null
+    setIsInMatchBoth(true, opponent.uid)
+    try {
+      const saved = await api.startMockMatch(auth, { gameName, playerSlot, playerName: playerName ?? userRef.current?.userName ?? 'Player' })
+      if (activeMatchIdRef.current !== pendingId || !isInMatchRef.current) return
+      if (mustRecord && !saved?.replay) {
+        throw new Error(saved ? 'the replay appliance is not running on the server' : 'the server did not accept the match')
+      }
+      const matchId = saved?.matchId ?? pendingId
+      if (saved) {
+        activeMatchIdRef.current = matchId
+        matchReportRef.current = createMatchReport(matchId, saved.ticket, gameName ?? undefined)
+        addSystemMessage(`Saving this match to your history ${saved.replay ? 'and recording a replay' : 'without a replay'}.`)
+      }
+      await startMockMatch({ matchId, playerName, opponentName: opponent.userName, gameName, playerSlot, replay: saved?.replay })
+    } catch (err) {
+      console.error('[v2] Failed to start mock match:', err)
+      addSystemMessage(`Could not start the mock match: ${err instanceof Error ? err.message : String(err)}.`)
+      setIsInMatchBoth(false)
+    }
+  }, [addSystemMessage, setIsInMatchBoth])
+
   const sendChallenge = useCallback(async (targetUid: string): Promise<void> => {
     const currentUser = userRef.current
     if (!currentUser?.uid || isInMatchRef.current || isRankQueuedRef.current) return
@@ -1294,17 +1325,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     if (isMockUserId(targetUid)) {
       const lobbyId = activeLobbyIdRef.current
       const gameName = lobbyListRef.current.find(l => l.name === lobbyId)?.gameName ?? null
-      console.log('current lobby game name', gameName)
-      const mockUser = getMockUser(targetUid)
-      const mockMatchId = `mock-${Date.now()}`
-      activeMatchIdRef.current = mockMatchId
-      setIsInMatchBoth(true, targetUid)
-      try {
-        await startMockMatch({ matchId: mockMatchId, opponentName: mockUser?.userName ?? 'Bot', gameName, playerSlot: 0 })
-      } catch (err) {
-        console.error('[v2] Failed to start mock match:', err)
-        setIsInMatchBoth(false)
-      }
+      await launchMockMatch({ opponent: getMockUser(targetUid) ?? MOCK_USER_1, gameName, playerSlot: 0 })
       return
     }
 
@@ -1324,7 +1345,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       isHandshakeInProgressRef.current = false
       closePeerConnection()
     }
-  }, [setIsInMatchBoth, closePeerConnection, addMessageToLobby, resolveUserNameForUid])
+  }, [launchMockMatch, closePeerConnection, addMessageToLobby, resolveUserNameForUid])
 
   const acceptChallenge = useCallback(async (messageId: string): Promise<void> => {
     const currentUser = userRef.current
@@ -1342,17 +1363,8 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       pendingOffersRef.current.delete(messageId)
       pendingByUserRef.current.delete(from)
       pendingCandidatesRef.current.delete(from)
-      const mockUser = getMockUser(from)
       const gameName = lobbyListRef.current.find(l => l.name === activeLobbyIdRef.current)?.gameName ?? null
-      console.log(gameName, 'on accept')
-      activeMatchIdRef.current = messageId
-      setIsInMatchBoth(true, from)
-      try {
-        await startMockMatch({ matchId: messageId, opponentName: mockUser?.userName ?? 'Bot', gameName, playerSlot: 1 })
-      } catch (err) {
-        console.error('[v2] Failed to start mock match from accept:', err)
-        setIsInMatchBoth(false)
-      }
+      await launchMockMatch({ opponent: getMockUser(from) ?? MOCK_USER_1, gameName, playerSlot: 1 })
       return
     }
 
@@ -1416,7 +1428,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       pendingByUserRef.current.delete(from)
       pendingCandidatesRef.current.delete(from)
     }
-  }, [setIsInMatchBoth, closePeerConnection, updateChallengeMessage, declineAllPendingExcept, addSystemMessage, clearRankQueuePending])
+  }, [launchMockMatch, closePeerConnection, updateChallengeMessage, declineAllPendingExcept, addSystemMessage, clearRankQueuePending])
 
   const declineChallenge = useCallback(async (messageId: string): Promise<void> => {
     const currentUser = userRef.current
@@ -1511,15 +1523,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       if (!userRef.current) return
       const gameName = lobbyListRef.current.find(l => l.name === activeLobbyIdRef.current)?.gameName ?? null
       wasRankedMatchRef.current = true
-      activeMatchIdRef.current = matchId
-      setIsInMatchBoth(true, MOCK_USER_1.uid)
-      console.log(gameName, 'ranked accept')
-      try {
-        await startMockMatch({ matchId, opponentName: MOCK_USER_1.userName, gameName, playerSlot: 0 })
-      } catch (err) {
-        console.error('[v2] Failed to start mock ranked match:', err)
-        setIsInMatchBoth(false)
-      }
+      await launchMockMatch({ opponent: MOCK_USER_1, gameName, playerSlot: 0 })
       return
     }
 
@@ -1529,7 +1533,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       wasRankedMatchRef.current = true
       socket.send(JSON.stringify({ type: 'rank-queue-accept', matchId, uid: userRef.current.uid }))
     } catch {}
-  }, [clearRankQueuePending, setIsInMatchBoth, declineAllPendingExcept])
+  }, [clearRankQueuePending, launchMockMatch, declineAllPendingExcept])
 
   const rankQueueDecline = useCallback((matchId: string, isMock?: boolean): void => {
     clearRankQueuePending()
@@ -1671,13 +1675,8 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
 
   const recordMockReplay = useCallback(async (): Promise<void> => {
     if (activeLobbyIdRef.current.trim().toLowerCase() !== 'debug' || isInMatchRef.current) return
-    try {
-      await recordMockUsers()
-      addSystemMessage('Recording this match on the server. Close both games to finish the replay.')
-    } catch (err) {
-      addSystemMessage(`Could not record a replay: ${err instanceof Error ? err.message : String(err)}.`)
-    }
-  }, [addSystemMessage])
+    await launchMockMatch({ opponent: MOCK_USER_2, playerName: MOCK_USER_1.userName, gameName: DEFAULT_GAME_ROM, playerSlot: 0, mustRecord: true })
+  }, [launchMockMatch])
 
   return {
     status,

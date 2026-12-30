@@ -10,7 +10,8 @@ import { CountryFlag } from "../CountryFlag";
 import { UserTitle } from "../UserTitle";
 import { MatchReplay, type ReplayFrame } from "../MatchReplay";
 import { MatchCard } from "../profile/MatchCard";
-import type { MatchDetail, PlayerMatch, PlayerStats, ProfileData } from "../profile/types";
+import type { PlayerMatch, PlayerStats, ProfileData } from "../profile/types";
+import { useMatchDetails } from "../profile/useMatchDetails";
 import { SuperArtDonut, SuperArtLegend } from "../stats/SuperArtDonut";
 import { PLAYERS_PAGE_WIDTH } from "./pageWidth";
 import { readPositionReplayFile } from "../../utils/matchFiles";
@@ -61,9 +62,7 @@ export function PlayerProfile({
   const [gravEmailDraft, setGravEmailDraft] = useState("");
   const [gravEmailEditing, setGravEmailEditing] = useState(false);
   const [titlePickerOpen, setTitlePickerOpen] = useState(false);
-  const [expandedMatchId, setExpandedMatchId] = useState<string | null>(null);
-  const [matchDetailCache, setMatchDetailCache] = useState<Record<string, MatchDetail>>({});
-  const [fetchingMatchId, setFetchingMatchId] = useState<string | null>(null);
+  const { expandedId, fetchingId, details, toggle, reset: resetDetails } = useMatchDetails();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [replayFrames, setReplayFrames] = useState<ReplayFrame[] | null>(null);
@@ -83,8 +82,7 @@ export function PlayerProfile({
     setGravEmailEditing(false);
     setTitlePickerOpen(false);
     setSaveError(null);
-    setExpandedMatchId(null);
-    setMatchDetailCache({});
+    resetDetails();
     setTournamentHistory([]);
     setTournamentHistoryCursor(null);
     try {
@@ -130,7 +128,7 @@ export function PlayerProfile({
     } finally {
       setProfileLoading(false);
     }
-  }, [profileUid, canEdit]);
+  }, [profileUid, canEdit, resetDetails]);
 
   useEffect(() => {
     void loadProfile();
@@ -322,24 +320,6 @@ export function PlayerProfile({
   };
 
   // ── Match expand ─────────────────────────────────────────────────────────────
-
-  const toggleMatchExpand = async (matchId: string) => {
-    if (expandedMatchId === matchId) {
-      setExpandedMatchId(null);
-      return;
-    }
-    setExpandedMatchId(matchId);
-    if (matchDetailCache[matchId]) return;
-    setFetchingMatchId(matchId);
-    try {
-      const result = await (api.getGlobalSet as any)(auth, profileUid, matchId);
-      if (result?.globalSet) {
-        setMatchDetailCache((prev) => ({ ...prev, [matchId]: result.globalSet as MatchDetail }));
-      }
-    } finally {
-      setFetchingMatchId(null);
-    }
-  };
 
   const aliases = Array.isArray(profile?.knownAliases) ? profile.knownAliases : [];
   const winStreak = profile?.winStreak ?? 0;
@@ -575,10 +555,10 @@ export function PlayerProfile({
               <MatchCard
                 key={match.id ?? `${match.sessionId}-${i}`}
                 match={match}
-                expanded={expandedMatchId === matchKey}
-                loading={fetchingMatchId === matchKey}
-                detail={matchDetailCache[matchKey]}
-                onToggle={() => void toggleMatchExpand(matchKey)}
+                expanded={expandedId === matchKey}
+                loading={fetchingId === matchKey}
+                detail={details[matchKey]}
+                onToggle={() => void toggle(matchKey, profileUid)}
                 onOpenProfile={onNavigateToProfile}
               />
             );

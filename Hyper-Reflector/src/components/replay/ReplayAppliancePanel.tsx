@@ -3,6 +3,7 @@
 // rm -rf build bin obj
 // dotnet publish -c Debug -o build
 
+import { formatBytes } from '../../utils/formatBytes'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
@@ -70,12 +71,6 @@ function formatWhen(ms: number, language: string): string {
     value = Math.round(value / step)
   }
   return formatter.format(value, 'week')
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
 const LogBox = styled(Stack)`
