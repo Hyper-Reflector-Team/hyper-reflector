@@ -4,6 +4,7 @@ import styled from '@emotion/styled'
 const Scroller = styled.div`
   height: 100%;
   overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
 `
 
 const Content = styled.div`

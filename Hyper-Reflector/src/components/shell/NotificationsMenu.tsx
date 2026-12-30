@@ -6,6 +6,7 @@ import type { V2Message } from '../../types'
 import { Badge, Button, Divider, IconButton, PanelHeader, Popover, Row, Stack, Text } from '../../ui'
 import { formatTime } from '../../utils/formatTime'
 import { ChallengeReply } from './ChallengeReply'
+import { MenuButton } from './MenuButton'
 
 const Anchor = styled.div`
   position: relative;
@@ -13,8 +14,8 @@ const Anchor = styled.div`
 
 const Count = styled.span`
   position: absolute;
-  top: -2px;
-  right: -2px;
+  top: 3px;
+  right: 3px;
   min-width: 16px;
   padding: 0 4px;
   border-radius: ${({ theme }) => theme.radius.full};
@@ -25,7 +26,7 @@ const Count = styled.span`
   line-height: 16px;
 `
 
-const BellButton = styled(IconButton)`
+const BellButton = styled(MenuButton)`
   position: relative;
 `
 
@@ -65,13 +66,11 @@ export function NotificationsMenu({
     <Anchor ref={anchorRef}>
       <BellButton
         type="button"
-        variant="ghost"
         title={t('header.notifications')}
-        aria-label={t('header.notifications')}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        <MuteIcon size={16} />
+        <MuteIcon size={16} /> {t('header.alerts')}
         {!muted && unreadCount > 0 && <Count>{unreadCount > 9 ? '9+' : unreadCount}</Count>}
       </BellButton>
 

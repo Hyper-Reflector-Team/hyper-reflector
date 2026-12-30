@@ -229,7 +229,8 @@ function eliminationLabel(match: TournamentMatch) {
 
 function isDecided(matches: TournamentMatch[]) {
     if (matches.some((m) => m.bracketType === 'round-robin')) return matches.every(isPlayed)
-    return matches.filter((m) => !m.nextMatchId).some((m) => isPlayed(m) && !(m.id === 'gf1' && matches.some((x) => x.id === 'gf2')))
+    const final = matches.find((m) => m.id === 'gf2') || matches.find((m) => !m.nextMatchId)!
+    return final.winnerUid !== null
 }
 
 /** Only for a bracket that is decided. */
@@ -245,6 +246,12 @@ export function getPlacements(matches: TournamentMatch[]): Placement[] {
     for (const match of matches) if (match.loserUid) lastLoss.set(match.loserUid, match)
     for (const [uid, match] of lastLoss) {
         if (!placements.some((p) => p.uid === uid)) placements.push({ uid, placement: null, note: eliminationLabel(match) })
+    }
+    // Players who were replaced never lost, but still took part.
+    for (const slot of matches.flatMap((m) => [m.slot1, m.slot2])) {
+        if (slot && slot.uid && !placements.some((p) => p.uid === slot.uid)) {
+            placements.push({ uid: slot.uid, placement: null, note: 'Eliminated' })
+        }
     }
     return placements
 }
@@ -271,66 +278,130 @@ export function hasPlayed(matches: TournamentMatch[], uid: string) {
     return matches.some((m) => isPlayed(m) && (m.slot1?.uid === uid || m.slot2?.uid === uid))
 }
 
-/** Trades the places of two players who have not played yet. */
-export function swapPlayers(existingMatches: TournamentMatch[], uidA: string, uidB: string) {
-    const slots = existingMatches.flatMap((m) => [m.slot1, m.slot2])
-    const [a, b] = [uidA, uidB].map((uid) => slots.find((slot) => slot && slot.uid && slot.uid === uid))
-    if (!a || !b) throw new Error('Both players must be in the bracket')
-    if (hasPlayed(existingMatches, uidA) || hasPlayed(existingMatches, uidB)) {
-        throw new Error('A player who has already played can no longer be moved')
-    }
+const hasPlayer = (match: TournamentMatch, uid: string) => [match.slot1, match.slot2].some((slot) => slot && slot.uid === uid)
 
-    const swapUid = (uid: string | null) => (uid === uidA ? uidB : uid === uidB ? uidA : uid)
-    const swapSlot = (slot: TournamentMatchSlot | null) => (slot && slot.uid === uidA ? makeSlot(b) : slot && slot.uid === uidB ? makeSlot(a) : slot)
-    return {
-        matches: existingMatches.map((m) => ({
-            ...m,
-            slot1: swapSlot(m.slot1),
-            slot2: swapSlot(m.slot2),
-            winnerUid: swapUid(m.winnerUid),
-            loserUid: swapUid(m.loserUid),
-        })),
-    }
+/** Whether the player still has a match to play. A bye only counts until they have played. */
+export function isStillIn(matches: TournamentMatch[], uid: string) {
+    const played = hasPlayed(matches, uid)
+    return matches.some((m) => hasPlayer(m, uid) && !isPlayed(m) && !(played && m.status === 'bye'))
 }
 
-/** Puts a player in a first round slot, swapping with whoever is there. No participant empties the slot. */
-export function assignSlot(existingMatches: TournamentMatch[], matchId: string, slotNum: SlotNumber, participant: Participant | null) {
+/** Trades the places of two players in every match still to come. What they already played stays as it was. */
+function swapPlayers(matches: TournamentMatch[], a: Participant, b: Participant) {
+    const keepByes = hasPlayed(matches, a.uid) || hasPlayed(matches, b.uid)
+    const swap = (slot: TournamentMatchSlot | null) =>
+        slot && slot.uid === a.uid ? makeSlot(b) : slot && slot.uid === b.uid ? makeSlot(a) : slot
+    return matches.map((m) => {
+        if (isPlayed(m) || (keepByes && m.status === 'bye')) return m
+        const [slot1, slot2] = [swap(m.slot1), swap(m.slot2)]
+        return { ...m, slot1, slot2, winnerUid: m.status === 'bye' ? slot1!.uid || slot2!.uid : m.winnerUid }
+    })
+}
+
+/** The results that would bring a player to an undecided place, or null if they cannot get there. */
+function findPath(matches: TournamentMatch[], uid: string, matchId: string, slotNum: SlotNumber): { matchId: string; wins: boolean }[] | null {
+    const wins = matches.find((m) => m.nextMatchId === matchId && m.nextMatchSlot === slotNum)
+    const feeder = wins || matches.find((m) => m.nextLoserMatchId === matchId && m.nextLoserMatchSlot === slotNum)
+    if (!feeder) return null
+    const step = { matchId: feeder.id, wins: feeder === wins }
+    if (hasPlayer(feeder, uid)) return [step]
+    for (const n of ([1, 2] as const)) {
+        const path = feeder[slotKey(n)] ? null : findPath(matches, uid, feeder.id, n)
+        if (path) return [...path, step]
+    }
+    return null
+}
+
+function movePlayerForward(matches: TournamentMatch[], player: Participant, matchId: string, slotNum: SlotNumber) {
+    const path = findPath(matches, player.uid, matchId, slotNum)
+    if (!path) throw new Error(`${player.userName} cannot get to that place from where they are`)
+    for (const step of path) {
+        const match = findMatch(matches, step.matchId)
+        if (match.status !== 'ready') throw new Error(`${player.userName} has no opponent yet`)
+        const opponent = match.slot1!.uid === player.uid ? match.slot2 : match.slot1
+        matches = advanceMatch(matches, match.id, step.wins ? player.uid : opponent!.uid!).matches
+    }
+    return matches
+}
+
+/** Changes a first round match that may have let a player through without playing. */
+function refillMatch(matches: TournamentMatch[], match: TournamentMatch, field: 'slot1' | 'slot2', player: Participant | null) {
+    if (match.status === 'bye') clearResult(matches, match)
+    match.status = 'pending'
+    match[field] = makeSlot(player)
+    settleMatch(matches, match)
+}
+
+/**
+ * Puts a player in any place of a match that was not played yet: they swap with whoever is there, move forward to a
+ * place that is not decided, or take an empty one. No participant empties a first round place.
+ */
+export function assignSlot(
+    existingMatches: TournamentMatch[],
+    matchId: string,
+    slotNum: SlotNumber,
+    participant: Participant | null,
+    canReport = true,
+) {
     const matches = existingMatches.map((m) => ({ ...m }))
     const target = findMatch(matches, matchId)
     const field = slotKey(slotNum)
+    const current = target[field]
     const firstRound = matches.filter((m) => m.bracketType === 'winners' && m.round === 1)
-    if (!firstRound.includes(target)) throw new Error('Only first round slots can be reassigned')
+    const isFirstRound = firstRound.includes(target)
+    if (target.bracketType === 'round-robin') throw new Error('Players cannot be moved in a round robin')
+    if (isPlayed(target)) throw new Error('This match has already been played')
+    if (participant && current && current.uid === participant.uid) return { matches }
 
-    const currentUid = target[field]!.uid
-    if (participant && currentUid === participant.uid) return { matches }
-    const source = participant && firstRound.find((m) => m.slot1!.uid === participant.uid || m.slot2!.uid === participant.uid)
-    if (source && currentUid) return swapPlayers(matches, currentUid, participant.uid)
+    if (participant) {
+        const played = hasPlayed(matches, participant.uid)
+        const stillIn = isStillIn(matches, participant.uid)
+        if (played && !stillIn) throw new Error(`${participant.userName} is already out`)
+        if (!current) {
+            if (!canReport) throw new Error('Players can only move forward while the tournament is in progress')
+            return { matches: movePlayerForward(matches, participant, matchId, slotNum) }
+        }
+        if (target.status === 'bye' && (played || (current.uid && hasPlayed(matches, current.uid)))) {
+            throw new Error('Someone who has already played cannot go back to this place')
+        }
+        if (current.uid) return { matches: swapPlayers(matches, current as Participant, participant) }
+    }
 
-    if (target.status !== 'ready') throw new Error('This match can no longer be changed')
-    if (!participant && matches.some((m) => m.bracketType === 'grand-finals')) {
-        throw new Error('Double elimination slots cannot be left empty')
+    if (!isFirstRound || !current) throw new Error('Only first round places can be changed like that')
+    const other = target[slotKey(slotNum === 1 ? 2 : 1)]
+    if (!participant && !other!.uid) throw new Error('A match needs at least one player')
+
+    const source = participant && firstRound.find((m) => hasPlayer(m, participant.uid))
+    if (source === target) return { matches: swapSides(matches, target) }
+    if (participant && !source && isStillIn(matches, participant.uid)) {
+        throw new Error(`${participant.userName} was moved ahead, so swap them with another player instead`)
     }
     if (source) {
-        if (source.status !== 'ready') throw new Error('A player who has already played can no longer be moved')
-        source[source.slot1!.uid === participant.uid ? 'slot1' : 'slot2'] = makeSlot(null)
+        if (isPlayed(source)) throw new Error('Someone who has already played cannot go back to this place')
+        refillMatch(matches, source, source.slot1!.uid === participant!.uid ? 'slot1' : 'slot2', null)
     }
-    target[field] = makeSlot(participant)
-    if ([target, source].some((m) => m && !m.slot1!.uid && !m.slot2!.uid)) throw new Error('A match needs at least one player')
+    refillMatch(matches, target, field, participant)
+    if (isDecided(matches)) throw new Error('A bracket needs at least 2 players')
     return { matches }
 }
 
-/** Empties a slot filled by an earlier match, undoing any match that only passed its player on. */
-function clearSlot(matches: TournamentMatch[], matchId: string, slotNum: SlotNumber | null) {
+function swapSides(matches: TournamentMatch[], match: TournamentMatch) {
+    return matches.map((m) => (m === match ? { ...m, slot1: m.slot2, slot2: m.slot1 } : m))
+}
+
+/** Empties a place filled by an earlier match, undoing any match that only passed its player on. */
+function clearSlot(matches: TournamentMatch[], matchId: string, slotNum: SlotNumber | null, uid: string | null) {
     const match = findMatch(matches, matchId)
     if (isPlayed(match)) throw new Error('The next match has already been played, so this result cannot be changed')
+    if (match[slotKey(slotNum)]!.uid !== uid) throw new Error('Players were moved after this match, so move them back first')
     if (match.status === 'bye') clearResult(matches, match)
     match[slotKey(slotNum)] = null
     match.status = 'pending'
 }
 
 function clearResult(matches: TournamentMatch[], match: TournamentMatch) {
-    if (match.nextMatchId) clearSlot(matches, match.nextMatchId, match.nextMatchSlot)
-    if (match.nextLoserMatchId) clearSlot(matches, match.nextLoserMatchId, match.nextLoserMatchSlot)
+    if (match.nextMatchId) clearSlot(matches, match.nextMatchId, match.nextMatchSlot, match.winnerUid)
+    if (match.nextLoserMatchId) clearSlot(matches, match.nextLoserMatchId, match.nextLoserMatchSlot, match.loserUid)
     match.winnerUid = null
     match.loserUid = null
 }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Link, Pencil, RefreshCcw, Shuffle, Trash2 } from 'lucide-react'
 import { getGameName } from '../../games'
-import type { TournamentAction } from '../../tournaments/tournamentRules'
+import { canChangeFormat, type TournamentAction } from '../../tournaments/tournamentRules'
 import type { TournamentSource } from '../../tournaments/tournamentSource'
 import { detectBrowserTimezone, formatInZone, formatViewerLocal } from '../../utils/timezone'
 import {
@@ -173,7 +173,9 @@ export function TournamentDetail({
         )}
       </Stack>
 
-      <ErrorText>{problem ?? error ?? (failed ? t('tournamentPage.refreshFailed') : null)}</ErrorText>
+      <div style={{ position: 'sticky', top: 0, zIndex: 5 }}>
+        <ErrorText>{problem ?? error ?? (failed ? t('tournamentPage.refreshFailed') : null)}</ErrorText>
+      </div>
 
       {!source.isLocal && isOpen && (currentUid || onNeedSignIn) && (
         <Panel>
@@ -317,7 +319,6 @@ export function TournamentDetail({
           isOrganizer={isOrganizer}
           onReportWinner={(matchId, winnerUid) => act({ type: 'reportMatch', matchId, winnerUid })}
           onAssignSlot={(matchId, slotNum, uid) => act({ type: 'assignSlot', matchId, slotNum, uid })}
-          onSwapPlayers={(uidA, uidB) => act({ type: 'swapPlayers', uidA, uidB })}
           onRevertMatch={(matchId) => act({ type: 'revertMatch', matchId })}
         />
       )}
@@ -326,11 +327,12 @@ export function TournamentDetail({
         <TournamentDialog
           tournament={tournament}
           registrationCount={registrations.length}
+          formatLocked={!canChangeFormat(view)}
           onClose={() => setEditOpen(false)}
-          onSubmit={async ({ format: _format, ...details }) => {
-            const accepted = act({ type: 'update', details })
-            if (accepted) setEditOpen(false)
-            return accepted
+          onSubmit={async (details) => {
+            if (!act({ type: 'update', details })) return editor.getState().error ?? false
+            setEditOpen(false)
+            return true
           }}
         />
       )}

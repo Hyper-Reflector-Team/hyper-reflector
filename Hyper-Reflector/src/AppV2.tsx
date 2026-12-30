@@ -4,10 +4,11 @@ import { useTranslation } from "react-i18next";
 import { onAuthStateChanged } from "firebase/auth";
 import { AppLayout } from "./components/shell/AppLayout";
 import { MainMenu, type Page } from "./components/shell/MainMenu";
+import { MenuButton } from "./components/shell/MenuButton";
 import { NotificationsMenu } from "./components/shell/NotificationsMenu";
 import { RankedMatchPopup } from "./components/shell/RankedMatchPopup";
 import { LobbySidebar } from "./components/lobby/LobbySidebar";
-import { Button, Centered, Row, StatusDot, Text, TiledBackground, UiProvider, type Tone } from "./ui";
+import { Centered, Row, StatusDot, Text, TiledBackground, UiProvider, type Tone } from "./ui";
 import { LobbyPage } from "./pages/LobbyPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
@@ -16,11 +17,8 @@ import { OfflinePage } from "./pages/OfflinePage";
 import { CodeMatchPage } from "./pages/CodeMatchPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { LabPage } from "./pages/LabPage";
-import { DataPage } from "./pages/DataPage";
 import { TournamentPage } from "./pages/TournamentPage";
-import { HomePage } from "./pages/HomePage";
-import { ProfilesPage } from "./pages/ProfilesPage";
-import { PlayerProfilePage } from "./pages/PlayerProfilePage";
+import { PlayersPage, type PlayersView } from "./pages/PlayersPage";
 import { LobbySelector } from "./components/LobbySelector";
 import { useWebSocket } from "./hooks/useWebSocket";
 import { auth } from "./utils/firebase";
@@ -71,7 +69,9 @@ function AppV2Inner() {
   const [authView, setAuthView] = useState<"login" | "signup" | "guest" | "offline">("login");
   const [user, setUser] = useState<V2User | null>(null);
   const [page, setPage] = useState<Page>("lobby");
-  const [viewingProfileId, setViewingProfileId] = useState<string | null>(null);
+  const [playersView, setPlayersView] = useState<PlayersView>("rankings");
+  /** Someone else's profile, and the page to go back to. */
+  const [viewedProfile, setViewedProfile] = useState<{ uid: string; from: Page } | null>(null);
   const [lobbySelectorOpen, setLobbySelectorOpen] = useState(false);
   const notifMuted = useSettingsStore((s) => s.notificationsMuted);
   const setNotifMuted = useSettingsStore((s) => s.setNotificationsMuted);
@@ -116,6 +116,7 @@ function AppV2Inner() {
     lobbyJoinError,
     clearLobbyJoinError,
     startMockSpectateTest,
+    recordMockReplay,
     codeMatch,
   } = useWebSocket(user, notifMuted);
 
@@ -227,22 +228,32 @@ function AppV2Inner() {
     setUser(null);
     setAuthState("unauthenticated");
     setPage("lobby");
-    setViewingProfileId(null);
+    setPlayersView("rankings");
+    setViewedProfile(null);
+  };
+
+  const showPlayers = (view: PlayersView) => {
+    setPlayersView(view);
+    setViewedProfile(null);
+    setPage("players");
   };
 
   const handleViewProfile = (uid: string) => {
-    setViewingProfileId(uid);
-    setPage("profiles");
+    if (uid === user?.uid) return showPlayers("me");
+    setViewedProfile((prev) => ({ uid, from: prev?.from ?? page }));
+    setPage("players");
   };
 
   const handleNavigate = (p: Page) => {
-    if (p !== "profiles") setViewingProfileId(null);
+    setViewedProfile(null);
     setPage(p);
   };
 
   const handleChallenge = (uid: string) => {
     void sendChallenge(uid);
   };
+
+  const isDebugLobby = activeLobbyId.trim().toLowerCase() === 'debug';
 
   // matchId isn't used yet — only the mock pairing is ever spectatable right now, and
   // startMockSpectateTest already knows what to launch for it. Once real matches are
@@ -280,6 +291,9 @@ function AppV2Inner() {
     : null;
 
   const isOffline = status === "disconnected" || status === "error";
+  const connectionLabel = !isOffline
+    ? t(`header.status.${status}`)
+    : isReconnecting ? t("appV2.reconnecting") : t("appV2.disconnected");
   const challengeNotifications = Object.values(allLobbyMessages)
     .flat()
     .filter((m) => m.role === "challenge" && m.challengeOpponentId === effectiveUser?.uid);
@@ -314,17 +328,13 @@ function AppV2Inner() {
         <AppLayout
           menu={
             <MainMenu currentPage={page} onNavigate={handleNavigate}>
-              <Row role="status">
+              <Row role="status" title={connectionLabel}>
                 <StatusDot
                   tone={isReconnecting ? "warn" : STATUS_TONE[status]}
                   pulsing={status === "connecting" || isReconnecting}
                 />
-                <Text size="sm" tone={isOffline ? "bad" : "muted"}>
-                  {isOffline
-                    ? isReconnecting
-                      ? t("appV2.reconnecting")
-                      : t("appV2.disconnected")
-                    : t(`header.status.${status}`)}
+                <Text className="detail" size="sm" truncate tone={isOffline ? "bad" : "muted"}>
+                  {connectionLabel}
                 </Text>
               </Row>
               {effectiveUser?.uid && (
@@ -338,9 +348,9 @@ function AppV2Inner() {
                     onToggleMute={() => setNotifMuted(!notifMuted)}
                     onToggleAfk={handleToggleAfk}
                   />
-                  <Button type="button" onClick={() => handleViewProfile(effectiveUser.uid)}>
+                  <MenuButton type="button" onClick={() => showPlayers("me")}>
                     {t("header.profile")}
-                  </Button>
+                  </MenuButton>
                 </>
               )}
             </MainMenu>
@@ -353,7 +363,7 @@ function AppV2Inner() {
               allLobbyMessages={allLobbyMessages}
               onSelect={(id) => {
                 setActiveLobbyId(id);
-                setPage("lobby");
+                handleNavigate("lobby");
               }}
               onLeave={unsubscribeLobby}
               onAdd={() => setLobbySelectorOpen(true)}
@@ -384,35 +394,28 @@ function AppV2Inner() {
               measuringUids={measuringUids}
               unreachableUids={unreachableUids}
               onMeasurePing={measurePingNow}
-              onSpectateMatch={activeLobbyId.trim().toLowerCase() === 'debug' ? handleSpectateMatch : undefined}
+              onSpectateMatch={isDebugLobby ? handleSpectateMatch : undefined}
+              onRecordMatch={isDebugLobby ? () => void recordMockReplay() : undefined}
             />
           )}
-          {page === "home" && <HomePage currentUser={user} />}
           {page === "code" && <CodeMatchPage codeMatch={codeMatch} isInMatch={isInMatch} />}
           {page === "lab" && <LabPage />}
-          {page === "data" && <DataPage />}
           {page === "settings" && (
             <SettingsPage
               onLogout={handleLogout}
             />
           )}
-          {page === "profiles" &&
-            (viewingProfileId ? (
-              <PlayerProfilePage
-                profileUid={viewingProfileId}
-                currentUser={user}
-                onBack={() => setViewingProfileId(null)}
-                onUserUpdated={(updated) => {
-                  setUser((prev) => (prev ? { ...prev, ...updated } : prev))
-                }}
-                onNavigateToProfile={(uid) => setViewingProfileId(uid)}
-              />
-            ) : (
-              <ProfilesPage
-                currentUser={user}
-                onViewProfile={handleViewProfile}
-              />
-            ))}
+          {page === "players" && user && (
+            <PlayersPage
+              currentUser={user}
+              view={playersView}
+              profileUid={viewedProfile?.uid ?? null}
+              onChangeView={showPlayers}
+              onOpenProfile={handleViewProfile}
+              onBack={() => handleNavigate(viewedProfile?.from ?? "players")}
+              onUserUpdated={(updated) => setUser((prev) => (prev ? { ...prev, ...updated } : prev))}
+            />
+          )}
           {page === "pools" && (
             <TournamentPage
               currentUser={effectiveUser}

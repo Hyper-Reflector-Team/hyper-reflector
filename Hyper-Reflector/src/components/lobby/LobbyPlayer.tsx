@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
-import { BellOff, Flame } from 'lucide-react'
+import { Flame, User, Volume2, VolumeX } from 'lucide-react'
 import { useSettingsStore } from '../../state/store'
 import type { V2User } from '../../types'
-import { Avatar, Badge, Button, Row, StatusDot, Text } from '../../ui'
+import { Avatar, Button, IconButton, Row, StatusDot, Text } from '../../ui'
 import { CountryFlag } from '../CountryFlag'
 import { UserTitle } from '../UserTitle'
 import { resolvePing } from './ping'
@@ -13,21 +13,18 @@ const Card = styled.article`
   padding: 5px ${({ theme }) => theme.space.sm};
   border-radius: ${({ theme }) => theme.radius.md};
 
-  .more { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 0.2s ease-out; }
-  .more > div { overflow: hidden; }
-
   &:hover, &:focus-within { background: ${({ theme }) => theme.colors.raised}; }
-  &:hover .more, &:focus-within .more { grid-template-rows: 1fr; visibility: visible; }
-  &:hover button, &:focus-within button { background-color: ${({ theme }) => theme.colors.raisedHover}; }
-  button.ping { padding: 0 2px; background: none; }
+  &:hover .challenge, &:focus-within .challenge { background: ${({ theme }) => theme.colors.raisedHover}; }
+  .ping { padding: 0 2px; }
+  .ping, .ping:hover { background: none; }
 `
 
-const ZoomOnHover = styled.span`
-  display: flex;
-  transform-origin: left center;
-  transition: transform 0.15s;
+const Details = styled(Row)`
+  height: 26px;
+  padding-left: 34px;
 
-  &:hover { position: relative; z-index: 2; transform: scale(2); }
+  .facts { overflow: hidden; }
+  .facts > * { flex-shrink: 0; }
 `
 
 function streakStyle(streak: number): React.CSSProperties {
@@ -59,6 +56,8 @@ export function LobbyPlayer({
   const toggleMutedUser = useSettingsStore((s) => s.toggleMutedUser)
   const isSelf = user.uid === currentUser?.uid
   const muted = !isSelf && isMuted
+  const MuteIcon = isMuted ? VolumeX : Volume2
+  const muteLabel = isMuted ? t('playerList.unmutePlayer') : t('playerList.mutePlayer')
   const ping = resolvePing(user, currentUser)
   const streak = showStreak ? (user.winStreak ?? 0) : 0
   const challengeHint = muted
@@ -70,7 +69,7 @@ export function LobbyPlayer({
   return (
     <Card style={{ opacity: muted ? 0.6 : 1, ...streakStyle(streak) }}>
       <Row style={{ minHeight: 28 }}>
-        <ZoomOnHover><Avatar name={user.userName} src={user.userProfilePic} size={26} /></ZoomOnHover>
+        <Avatar name={user.userName} src={user.userProfilePic} size={26} />
         <CountryFlag code={user.countryCode} />
         <Text truncate title={user.userName} tone={isSelf ? 'nameSelf' : 'text'}>{user.userName}</Text>
         {isSelf && <Text size="xs" tone="muted">{t('playerList.you')}</Text>}
@@ -93,6 +92,7 @@ export function LobbyPlayer({
         {!isSelf && onChallenge && (
           <Button
             type="button"
+            className="challenge"
             size="sm"
             disabled={!!challengeHint}
             title={challengeHint}
@@ -103,48 +103,51 @@ export function LobbyPlayer({
         )}
       </Row>
 
-      {(muted || user.userTitle?.title || user.isRankQueued) && (
-        <Row wrap gap="xs" style={{ paddingLeft: 34 }}>
-          <UserTitle title={user.userTitle} />
-          {muted && <Badge><BellOff size={10} />&nbsp;{t('playerList.muted')}</Badge>}
+      <Details>
+        <Row grow className="facts" title={user.userTitle?.title}>
           {user.isRankQueued && (
             <Row gap="xs" title={t('playerList.searchingForRankedMatch')}>
               <StatusDot tone="warn" pulsing />
               <Text size="xs" tone="warn">{t('playerList.searching')}</Text>
             </Row>
           )}
+          <Text size="xs" tone="muted" title={t('playerList.elo', { elo: user.accountElo })}>{user.accountElo}</Text>
+          {streak > 0 && (
+            <Row gap="xs" title={t('playerList.streakCount', { count: streak })}>
+              <Flame size={12} color="#f97316" />
+              <Text size="xs" bold>{streak}</Text>
+            </Row>
+          )}
+          <UserTitle title={user.userTitle} />
         </Row>
-      )}
-
-      <div className="more">
-        <div>
-          <Row wrap style={{ padding: '4px 0 2px 34px' }}>
-            <Text size="xs" tone="muted">{t('playerList.elo', { elo: user.accountElo })}</Text>
-            {streak > 0 && (
-              <Row gap="xs">
-                <Flame size={12} color="#f97316" />
-                <Text size="xs" bold>{t('playerList.streakCount', { count: streak })}</Text>
-              </Row>
-            )}
-            <div style={{ flex: 1 }} />
-            {!isSelf && onViewProfile && (
-              <Button type="button" size="sm" onClick={() => onViewProfile(user.uid)}>
-                {t('playerList.profile')}
-              </Button>
-            )}
-            {!isSelf && (
-              <Button
+        {!isSelf && (
+          <Row gap="none">
+            {onViewProfile && (
+              <IconButton
                 type="button"
                 size="sm"
-                title={isMuted ? t('playerList.unmutePlayer') : t('playerList.mutePlayer')}
-                onClick={() => toggleMutedUser(user.uid)}
+                variant="ghost"
+                title={t('playerList.profile')}
+                aria-label={t('playerList.profile')}
+                onClick={() => onViewProfile(user.uid)}
               >
-                {isMuted ? t('playerList.unmute') : t('playerList.mute')}
-              </Button>
+                <User size={14} />
+              </IconButton>
             )}
+            <IconButton
+              type="button"
+              size="sm"
+              variant="ghost"
+              title={muteLabel}
+              aria-label={muteLabel}
+              aria-pressed={isMuted}
+              onClick={() => toggleMutedUser(user.uid)}
+            >
+              <MuteIcon size={14} />
+            </IconButton>
           </Row>
-        </div>
-      </div>
+        )}
+      </Details>
     </Card>
   )
 }

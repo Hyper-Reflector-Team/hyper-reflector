@@ -1,7 +1,4 @@
 {
-  "common": {
-    "comingSoon": "Coming Soon"
-  },
   "tournamentPage": {
     "title": "Tournaments",
     "createTournament": "Create tournament",
@@ -23,7 +20,7 @@
     "description": "Description",
     "descriptionOptional": "Description (optional)",
     "game": "Game",
-    "format": "Format",
+    "format": "Bracket type",
     "maxParticipants": "Max participants (optional)",
     "startDate": "Start date (optional)",
     "startTime": "Start time",
@@ -57,7 +54,6 @@
     "grandFinalsReset": "Grand Finals — Reset",
     "bye": "BYE",
     "vs": "vs",
-    "reportWinner": "Report winner",
     "editResult": "Edit result",
     "pauseTournament": "Pause tournament",
     "resumeTournament": "Resume tournament",
@@ -89,7 +85,7 @@
     "shuffle": "Shuffle",
     "dragPlayer": "Drag {{name}} to another seed",
     "seedOf": "Seed of {{name}}",
-    "swapHint": "Drag a player onto another to swap them, until they have played.",
+    "swapHint": "Drag a player onto another to swap them, or onto an empty place ahead to move them forward.",
     "searchPlayers": "Search for a player or type a name",
     "addWithoutAccount": "Add \"{{name}}\" without an account",
     "signInToRegister": "Sign in to register",
@@ -106,7 +102,9 @@
     "linkCopied": "Link copied",
     "copyFailed": "Could not copy the link.",
     "refreshFailed": "Could not refresh. This may be out of date.",
-    "saving": "保存中..."
+    "saving": "保存中...",
+    "formatLocked": "Results are in, so this can no longer change.",
+    "formatRemakesBracket": "This makes the bracket again from the seeds."
   },
   "appV2": {
     "appName": "Hyper Reflector",
@@ -175,7 +173,6 @@
     "unknownFallback": "?",
     "picksCount": "{{count}} picks",
     "updateFailed": "Update failed. Please try again.",
-    "backToProfiles": "Back to profiles",
     "refresh": "Refresh",
     "you": "(you)",
     "joined": "Joined {{date}}",
@@ -229,14 +226,14 @@
     "throws": "Throws",
     "throwWhiffs": "Throw whiffs",
     "throwTechs": "Throw techs",
-    "supersUsed": "Supers used"
+    "supersUsed": "Supers used",
+    "back": "Back"
   },
   "profilesPage": {
     "unknownFallback": "?",
     "unknownPlayer": "Unknown player",
     "view": "View",
     "searchError": "Unable to search right now. Please try again soon.",
-    "signInToBrowse": "Sign in to browse profiles.",
     "refresh": "Refresh",
     "filterAll": "All",
     "filterMyRegion": "My region",
@@ -246,19 +243,12 @@
     "winsStatLine": "Wins {{wins}} · Games {{games}}",
     "loadMore": "Load more",
     "endOfList": "End of list",
-    "title": "Player profiles",
-    "subtitle": "Search players, browse leaderboards, or view your own profile.",
     "searchPlaceholder": "Search by player name…",
     "resultCount_one": "{{count}} result",
     "resultCount_other": "{{count}} results",
     "clear": "Clear",
     "noPlayersFound": "No players found for \"{{term}}\".",
-    "loadMoreResults": "Load more results",
-    "leaderboards": "Leaderboards",
-    "highestElo": "Highest ELO",
-    "topRatedCompetitors": "Top rated competitors",
-    "mostWins": "Most wins",
-    "mostRecordedWins": "Players with the most recorded wins"
+    "mostWins": "Most wins"
   },
   "settingsPage": {
     "gameplay": "Gameplay",
@@ -318,9 +308,6 @@
     "superArtSlotCompact": "SA{{num}}",
     "statsNotAvailable": "Global stats are not available yet.",
     "unableToLoadStats": "Unable to load stats. Please try again shortly.",
-    "signInToView": "Sign in to view the global stats dashboard.",
-    "title": "Global Stats",
-    "subtitle": "Live match tracking across the Hyper Reflector community",
     "crunchingData": "Crunching match data…",
     "totalMatches": "Total matches",
     "mostPlayed": "Most played",
@@ -414,7 +401,6 @@
     "lessThanOneMs": "< 1 ms",
     "pingMs": "{{ms}} ms",
     "you": "(you)",
-    "muted": "Muted",
     "searchingForRankedMatch": "Searching for ranked match",
     "searching": "Searching",
     "noPingDash": "ping —",
@@ -426,8 +412,6 @@
     "profile": "Profile",
     "unmutePlayer": "Unmute player",
     "mutePlayer": "Mute player",
-    "unmute": "Unmute",
-    "mute": "Mute",
     "clickToMeasurePing": "Click to measure ping now",
     "unknownPlayer": "?",
     "vs": "vs",
@@ -464,7 +448,8 @@
     "searching": "Searching...",
     "cannotQueueInMatch": "Cannot queue while in a match",
     "notifications": "Notifications",
-    "profile": "Profile"
+    "profile": "Profile",
+    "alerts": "Alerts"
   },
   "notificationsPanel": {
     "title": "Notifications",
@@ -515,16 +500,25 @@
   "nav": {
     "menu": "メインメニュー",
     "signIn": "Sign in",
-    "home": "Home",
     "lobby": "Lobby",
     "pools": "Pools",
-    "profiles": "Profiles",
-    "data": "Data",
     "lab": "Lab",
-    "settings": "Settings"
+    "settings": "Settings",
+    "players": "Players"
   },
   "site": {
     "signOut": "Sign out",
     "useAppAccount": "Hyper Reflectorアプリと同じアカウントでサインインしてください。新しいアカウントはアプリで作成できます。"
+  },
+  "playersPage": {
+    "rankings": "Rankings",
+    "myProfile": "My profile",
+    "gameStats": "Game stats",
+    "leaderboard": "Leaderboard",
+    "sortBy": "Sort by",
+    "elo": "ELO",
+    "region": "Region",
+    "searching": "Searching…",
+    "statsFor": "{{game}} stats"
   }
 }

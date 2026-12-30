@@ -39,6 +39,18 @@ export const REPLAY_TEST_SESSION_ID = 12345
 // has to agree with what the emulator actually sends.
 export const REPLAY_INPUT_SIZE_PER_PLAYER = 5
 
+const REPLAY_UDP_PORT = 7002
+
+// The emulator only takes a numeric address. The test session only records the default game.
+function serverReplayAppliance(romName: string): ReplayApplianceInfo | undefined {
+    if (romName !== DEFAULT_GAME_ROM) return undefined
+    return {
+        host: keys.COTURN_IP === 'localhost' ? '127.0.0.1' : keys.COTURN_IP,
+        udpPort: REPLAY_UDP_PORT,
+        sessionId: REPLAY_TEST_SESSION_ID,
+    }
+}
+
 type SpectateRelayInfo = {
     relayHost: string
     relayUdpPort: number
@@ -144,6 +156,7 @@ export async function startMockMatch({
     const opponentDisplayName = opponentName || 'Mock Opponent'
     const romName = typeof gameName === 'string' && gameName.trim().length ? gameName.trim() : DEFAULT_GAME_ROM
     const delay = Number.parseInt(ggpoDelay || '0', 10) || 0
+    const replay = serverReplayAppliance(romName)
 
     const primaryPorts = playerSlot === 0 ? { local: 7000, remote: 7001 } : { local: 7001, remote: 7000 }
     const opponentPorts = playerSlot === 0 ? { local: 7001, remote: 7000 } : { local: 7000, remote: 7001 }
@@ -161,6 +174,7 @@ export async function startMockMatch({
         delay,
         luaPath: matchLuaPath,
         rom: romName,
+        replay,
     })
 
     // TODO: temp — opponent runs without Lua to test for desyncs
@@ -173,6 +187,7 @@ export async function startMockMatch({
         delay,
         luaPath: undefined,
         rom: romName,
+        replay,
     })
 
     const musicVolume = labMusicMuted ? 0 : 127
@@ -293,12 +308,10 @@ export async function startMockReplayMatch({
     udpPort,
     sessionId,
 }: MockReplayMatchArgs): Promise<void> {
+    if (!useSettingsStore.getState().emulatorPath?.trim()) await ensureDefaultEmulatorPath()
     const { emulatorPath, ggpoDelay, trainingPath, labMusicMuted } = useSettingsStore.getState()
 
-    if (!emulatorPath || !emulatorPath.trim().length) {
-        console.error('[v2] startMockReplayMatch: emulator path not set')
-        return
-    }
+    if (!emulatorPath?.trim()) throw new Error('emulator path not set')
 
     const romName = typeof gameName === 'string' && gameName.trim().length ? gameName.trim() : DEFAULT_GAME_ROM
     const delay = Number.parseInt(ggpoDelay || '0', 10) || 0
@@ -340,6 +353,12 @@ export async function startMockReplayMatch({
         invoke('launch_emulator', { exePath: emulatorPath, args: playerArgs, matchId, musicVolume }),
         invoke('launch_emulator', { exePath: emulatorPath, args: opponentArgs, matchId, musicVolume }),
     ])
+}
+
+/** Records a match between the debug lobby's mock users on the server. */
+export async function recordMockUsers(): Promise<void> {
+    const replay = serverReplayAppliance(DEFAULT_GAME_ROM)
+    if (replay) await startMockReplayMatch(replay)
 }
 
 type SpectateWatchArgsOptions = {

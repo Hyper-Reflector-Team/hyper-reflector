@@ -19,7 +19,6 @@ const variants = {
   primary: (t: Theme) => css`
     background: ${t.colors.accent};
     color: ${t.colors.onAccent};
-    font-weight: ${t.font.weight.bold};
     &:hover:not(:disabled) { background: ${t.colors.accentHover}; }
   `,
   secondary: (t: Theme) => css`
@@ -35,7 +34,6 @@ const variants = {
   danger: (t: Theme) => css`
     background: ${t.colors.bad};
     color: ${t.colors.onStatus};
-    font-weight: ${t.font.weight.bold};
     &:hover:not(:disabled) { opacity: 0.88; }
   `,
 }
@@ -54,12 +52,14 @@ export const Button = styled('button', ownProps('variant', 'size', 'block'))<But
   border-radius: ${({ theme, size = 'md' }) => (size === 'sm' ? theme.radius.sm : theme.radius.md)};
   font: inherit;
   font-size: ${({ theme, size = 'md' }) => (size === 'sm' ? theme.font.size.sm : theme.font.size.md)};
+  /* The same for every variant, so a button keeps its width when it is selected. */
+  font-weight: ${({ theme }) => theme.font.weight.medium};
   white-space: nowrap;
   cursor: pointer;
 
   &:focus-visible {
     outline: 2px solid ${({ theme }) => theme.colors.text};
-    outline-offset: 1px;
+    outline-offset: -2px;
   }
 
   &:disabled {

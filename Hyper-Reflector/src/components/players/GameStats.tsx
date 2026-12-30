@@ -2,14 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { useTheme } from "@emotion/react";
 import styled from "@emotion/styled";
 import { useTranslation } from "react-i18next";
-import api from "../external-api/requests";
-import { auth } from "../utils/firebase";
-import { SuperArtDonut, SuperArtLegend } from "../components/stats/SuperArtDonut";
-import { normalizeSuperChoices, type CharacterStats, type SuperArtStats } from "../components/stats/superArts";
-import type { V2User } from "../types";
+import api from "../../external-api/requests";
+import { auth } from "../../utils/firebase";
+import { SuperArtDonut, SuperArtLegend } from "../stats/SuperArtDonut";
+import { normalizeSuperChoices, type CharacterStats, type SuperArtStats } from "../stats/superArts";
+import { DEFAULT_GAME_ROM, getGameName } from "../../games";
+import type { V2User } from "../../types";
 import {
-  Centered, Donut, ErrorText, Grid, Heading, Legend, Page, Section, Spinner, Stack, StatCard, Text,
-} from "../ui";
+  Donut, ErrorText, Grid, Heading, Legend, Page, Section, Spinner, Stack, StatCard, Text,
+} from "../../ui";
+import { PLAYERS_PAGE_WIDTH } from "./pageWidth";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -119,11 +121,11 @@ function PickRates({ entries }: { entries: [string, CharacterStats][] }) {
 
 // ── Main component ─────────────────────────────────────────────────────────────
 
-type HomePageProps = {
-  currentUser: V2User | null;
+type GameStatsProps = {
+  currentUser: V2User;
 };
 
-export function HomePage({ currentUser }: HomePageProps) {
+export function GameStats({ currentUser }: GameStatsProps) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const [globalStats, setGlobalStats] = useState<GlobalStats | null>(null);
@@ -131,10 +133,6 @@ export function HomePage({ currentUser }: HomePageProps) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!currentUser?.uid) {
-      setGlobalStats(null);
-      return;
-    }
     let mounted = true;
     setLoading(true);
     setError(null);
@@ -159,7 +157,7 @@ export function HomePage({ currentUser }: HomePageProps) {
     return () => {
       mounted = false;
     };
-  }, [currentUser?.uid]);
+  }, [currentUser.uid]);
 
   const rosterStats = useMemo(() => {
     const base = Object.fromEntries(
@@ -191,19 +189,14 @@ export function HomePage({ currentUser }: HomePageProps) {
 
   const mostPlayed = characterEntries[0]?.[0];
 
-  if (!currentUser) return <Centered><Text tone="muted">{t("homePage.signInToView")}</Text></Centered>;
-
   const wins = [
     { name: t("homePage.player1"), value: globalStats?.globalWinCount?.["1"] || 0, color: colors.accent },
     { name: t("homePage.player2"), value: globalStats?.globalWinCount?.["2"] || 0, color: colors.nameOther },
   ];
 
   return (
-    <Page width={1040}>
-      <Stack gap="none">
-        <Heading as="h1">{t("homePage.title")}</Heading>
-        <Text size="sm" tone="muted">{t("homePage.subtitle")}</Text>
-      </Stack>
+    <Page width={PLAYERS_PAGE_WIDTH}>
+      <Heading>{t("playersPage.statsFor", { game: getGameName(DEFAULT_GAME_ROM) })}</Heading>
       <ErrorText>{error}</ErrorText>
 
       {loading ? (

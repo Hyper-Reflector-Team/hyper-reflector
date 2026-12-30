@@ -3,6 +3,7 @@ import type { V2User } from '../types'
 import { Button, Panel, PanelBody, PanelHeader, PlayerRow, Row, Text, Versus } from '../ui'
 import { CountryFlag } from './CountryFlag'
 import { LobbyPlayer } from './lobby/LobbyPlayer'
+import { isMockUserId } from '../match'
 
 const STREAK_GAME = 'sfiii3nr1'
 
@@ -35,27 +36,49 @@ function MatchSide({ user, end }: { user: V2User; end?: boolean }) {
   )
 }
 
-type MatchPairProps = { players: V2User[]; currentUserUid?: string; onSpectate?: (matchId: string) => void }
+type MatchPairProps = {
+  players: V2User[]
+  currentUserUid?: string
+  onSpectate?: (matchId: string) => void
+  onRecord?: () => void
+}
 
-function MatchPair({ players: [p1, p2], currentUserUid, onSpectate }: MatchPairProps) {
+function MatchPair({ players: [p1, p2], currentUserUid, onSpectate, onRecord }: MatchPairProps) {
   const { t } = useTranslation()
   const matchId = p1.currentMatchId
-  const canSpectate = !!onSpectate && !!matchId && p1.uid !== currentUserUid && p2.uid !== currentUserUid
+  const isOwnMatch = p1.uid === currentUserUid || p2.uid === currentUserUid
+  const canSpectate = !!onSpectate && !!matchId && !isOwnMatch
+  const canRecord = !!onRecord && isMockUserId(p1.uid) && isMockUserId(p2.uid)
   return (
     <div>
       <Versus left={<MatchSide user={p1} />} right={<MatchSide user={p2} end />}>
         <Text size="xs" tone="muted">{t('playerList.vs')}</Text>
       </Versus>
-      {canSpectate && (
-        <Button
-          type="button"
-          size="sm"
-          block
-          title="Debug: launches this match for real (two local bot processes) plus a third process watching it via the spectate relay."
-          onClick={() => onSpectate(matchId)}
-        >
-          Spectate
-        </Button>
+      {(canSpectate || canRecord) && (
+        <Row>
+          {canSpectate && (
+            <Button
+              type="button"
+              size="sm"
+              block
+              title="Debug: launches this match for real (two local bot processes) plus a third process watching it via the spectate relay."
+              onClick={() => onSpectate(matchId)}
+            >
+              Spectate
+            </Button>
+          )}
+          {canRecord && (
+            <Button
+              type="button"
+              size="sm"
+              block
+              title="Debug: launches this match for real (two local games) and records it with the replay appliance set up in the Lab."
+              onClick={onRecord}
+            >
+              Record
+            </Button>
+          )}
+        </Row>
       )}
     </div>
   )
@@ -72,11 +95,12 @@ type PlayerListProps = {
   unreachableUids?: ReadonlySet<string>
   onMeasurePing?: (uid: string) => void
   onSpectateMatch?: (matchId: string) => void
+  onRecordMatch?: () => void
 }
 
 export function PlayerList({
   users, currentUser, lobbyGame, onViewProfile, onChallenge, challengeDisabled, measuringUids, unreachableUids,
-  onMeasurePing, onSpectateMatch,
+  onMeasurePing, onSpectateMatch, onRecordMatch,
 }: PlayerListProps) {
   const { t } = useTranslation()
   const { available, away, pairs } = groupPlayers(users)
@@ -93,6 +117,7 @@ export function PlayerList({
                 players={players}
                 currentUserUid={currentUser?.uid}
                 onSpectate={onSpectateMatch}
+                onRecord={onRecordMatch}
               />
             ))}
           </PanelBody>

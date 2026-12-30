@@ -37,7 +37,6 @@ const createLocalTournaments = storage => {
     resume: act(source, 'resume'),
     cancel: act(source, 'cancel'),
     assignSlot: act(source, 'assignSlot', 'matchId', 'slotNum', 'uid'),
-    swapPlayers: act(source, 'swapPlayers', 'uidA', 'uidB'),
     reportMatch: act(source, 'reportMatch', 'matchId', 'winnerUid'),
     revertMatch: act(source, 'revertMatch', 'matchId'),
   }
@@ -145,7 +144,7 @@ test('manual seeds decide the bracket, before and after it is made', async () =>
   assert.deepStrictEqual(await firstRound(), [[uids[3], uids[0]], [uids[2], uids[1]]])
   await ok(source.setSeeds(id, uids))
   assert.deepStrictEqual(await firstRound(), [[uids[0], uids[3]], [uids[1], uids[2]]])
-  await ok(source.swapPlayers(id, uids[0], uids[1]))
+  await ok(source.assignSlot(id, 'w-r1-m1', 1, uids[1]))
   assert.deepStrictEqual(await firstRound(), [[uids[1], uids[3]], [uids[0], uids[2]]])
   await ok(source.start(id))
   await fails(source.setSeeds(id, uids), /before the tournament starts/)
@@ -159,6 +158,30 @@ test('round robin ends when everyone has played everyone', async () => {
   assert.strictEqual(matches.length, 10)
   await ok(source.revertMatch(id, matches[0].id))
   assert.strictEqual(await statusOf(source, id), 'in_progress')
+})
+
+test('the bracket type can change until there are results', async () => {
+  const { source, id } = await setUp(4)
+  const types = async () => [...new Set((await matchesOf(source, id)).map(m => m.bracketType))]
+  await ok(source.update(id, { format: 'double-elim' }))
+  assert.deepStrictEqual(await types(), [])
+  await ok(source.generateBracket(id))
+  await ok(source.update(id, { format: 'round-robin' }))
+  assert.deepStrictEqual(await types(), ['round-robin'])
+  await ok(source.start(id))
+  await ok(source.update(id, { format: 'single-elim' }))
+  assert.deepStrictEqual(await types(), ['winners'])
+  const { slot1 } = (await matchesOf(source, id)).find(m => m.id === 'w-r1-m1')
+  await ok(source.reportMatch(id, 'w-r1-m1', slot1.uid))
+  await fails(source.update(id, { format: 'double-elim' }), /once results are in/)
+  await ok(source.update(id, { name: 'Renamed', format: 'single-elim' }))
+  await ok(source.revertMatch(id, 'w-r1-m1'))
+  await ok(source.update(id, { format: 'double-elim' }))
+  const { source: big, id: bigId } = await setUp(25)
+  await fails(big.update(bigId, { format: 'round-robin' }), /up to 24/)
+  const { source: two, id: twoId } = await setUp(2)
+  await ok(two.generateBracket(twoId))
+  await fails(two.update(twoId, { format: 'double-elim' }), /at least 3/)
 })
 
 test('too few players', async () => {
@@ -210,11 +233,10 @@ test('brackets match the backend', { skip: !existsSync(backendEngine) && 'backen
     let matches = both('generateBracket', players, format)?.matches
     for (let step = 0; matches && step < 60; step++) {
       const match = random(matches)
-      const action = random(['report', 'report', 'report', 'assign', 'swap', 'revert'])
+      const action = random(['report', 'report', 'report', 'assign', 'assign', 'revert'])
       const result =
         action === 'report' ? both('advanceMatch', matches, match.id, random([match.slot1, match.slot2])?.uid)
-        : action === 'assign' ? both('assignSlot', matches, match.id, random([1, 2]), random([...players, null]))
-        : action === 'swap' ? both('swapPlayers', matches, random(players).uid, random(players).uid)
+        : action === 'assign' ? both('assignSlot', matches, match.id, random([1, 2]), random([...players, null]), Math.random() < 0.8)
         : both('revertMatch', matches, match.id)
       matches = result?.matches ?? matches
       if (format === 'round-robin') both('getStandings', matches)

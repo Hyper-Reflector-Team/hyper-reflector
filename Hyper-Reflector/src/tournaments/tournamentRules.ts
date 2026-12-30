@@ -1,5 +1,5 @@
-import type { TournamentRegistration, TournamentStatus, TournamentView } from '../types'
-import { MAX_PLAYERS, advanceMatch, assignSlot, generateBracket, revertMatch, swapPlayers } from './bracketEngine'
+import type { TournamentFormat, TournamentRegistration, TournamentStatus, TournamentView } from '../types'
+import { MAX_PLAYERS, advanceMatch, assignSlot, generateBracket, revertMatch } from './bracketEngine'
 
 // The same rules as the backend's src/express-server/tournamentData.js, so a change can be shown before it is saved.
 
@@ -17,7 +17,7 @@ export type TournamentDetails = {
 export type AddedPlayer = { uid: string; userName: string; countryCode?: string; isGuest?: boolean }
 
 export type TournamentAction =
-  | { type: 'update'; details: Partial<TournamentDetails> }
+  | { type: 'update'; details: Partial<TournamentDetails & { format: TournamentFormat }> }
   | { type: 'register'; player: AddedPlayer }
   | { type: 'withdraw'; uid: string }
   /** Guests get a uid here, which the server replaces with its own. */
@@ -31,8 +31,8 @@ export type TournamentAction =
   | { type: 'pause' }
   | { type: 'resume' }
   | { type: 'cancel' }
+  /** Swaps with whoever is there, or moves the player forward to a place that is not decided yet. */
   | { type: 'assignSlot'; matchId: string; slotNum: 1 | 2; uid: string | null }
-  | { type: 'swapPlayers'; uidA: string; uidB: string }
   | { type: 'reportMatch'; matchId: string; winnerUid: string }
   | { type: 'revertMatch'; matchId: string }
 
@@ -49,6 +49,10 @@ const makeRegistration = (player: AddedPlayer & { isMock?: boolean }): Tournamen
 
 const buildBracket = ({ tournament, registrations }: TournamentView) =>
   generateBracket(registrations.map(({ uid, userName }) => ({ uid, userName })), tournament.format).matches
+
+/** Changing the bracket type makes the bracket again, which would lose any results. */
+export const canChangeFormat = ({ tournament, matches }: TournamentView) =>
+  NOT_FINISHED.includes(tournament.status) && !matches.some(m => m.status === 'reported')
 
 /** Returns the tournament as it is after the action, or throws an error to show the user. */
 export function applyAction(view: TournamentView, action: TournamentAction): TournamentView {
@@ -78,7 +82,12 @@ export function applyAction(view: TournamentView, action: TournamentAction): Tou
       if (details.name !== undefined && !details.name.trim()) throw new Error('A name is required')
       const max = details.maxParticipants
       if (max != null && !(max >= Math.max(2, registrations.length))) throw new Error('The player limit is too low')
-      return withTournament(details)
+      const next = withTournament(details)
+      const { format } = next.tournament
+      if (format === tournament.format) return next
+      if (!canChangeFormat(view)) throw new Error('The bracket type cannot be changed once results are in')
+      if (registrations.length > MAX_PLAYERS[format]) throw new Error(`This format allows up to ${MAX_PLAYERS[format]} players`)
+      return matches.length > 0 ? { ...next, matches: buildBracket(next) } : next
     }
     case 'register':
       requireStatus(['registration_open'])
@@ -144,11 +153,9 @@ export function applyAction(view: TournamentView, action: TournamentAction): Tou
       requireStatus(NOT_FINISHED, 'This tournament is over')
       const player = action.uid ? registrations.find(r => r.uid === action.uid) : null
       if (player === undefined) throw new Error('Player not found')
-      return { ...view, matches: assignSlot(matches, action.matchId, action.slotNum, player).matches }
+      const canReport = tournament.status === 'in_progress'
+      return { ...view, matches: assignSlot(matches, action.matchId, action.slotNum, player, canReport).matches }
     }
-    case 'swapPlayers':
-      requireStatus(NOT_FINISHED, 'This tournament is over')
-      return { ...view, matches: swapPlayers(matches, action.uidA, action.uidB).matches }
     case 'reportMatch': {
       requireStatus(['in_progress'], 'Results can only be reported while the tournament is in progress')
       const result = advanceMatch(matches, action.matchId, action.winnerUid)

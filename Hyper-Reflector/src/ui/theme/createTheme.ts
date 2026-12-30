@@ -27,7 +27,7 @@ export type UiTheme = {
   font: {
     family: string
     size: { xs: string; sm: string; md: string; lg: string; xl: string }
-    weight: { normal: number; bold: number }
+    weight: { normal: number; medium: number; bold: number }
   }
   control: { sm: string; md: string; lg: string }
   pattern: { opacity: number; filter: string; blend: string }

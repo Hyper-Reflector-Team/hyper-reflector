@@ -19,12 +19,14 @@ type TournamentDialogProps = {
   /** Set to edit this tournament. Leave out to create one. */
   tournament?: Tournament
   registrationCount?: number
+  /** Results are in, so the bracket type can no longer change. */
+  formatLocked?: boolean
   onClose: () => void
-  /** Resolves to false when it could not be saved. */
-  onSubmit: (details: NewTournament) => Promise<boolean>
+  /** Resolves to false when it could not be saved, or to the reason why. */
+  onSubmit: (details: NewTournament) => Promise<boolean | string>
 }
 
-export function TournamentDialog({ tournament, registrationCount = 0, onClose, onSubmit }: TournamentDialogProps) {
+export function TournamentDialog({ tournament, registrationCount = 0, formatLocked = false, onClose, onSubmit }: TournamentDialogProps) {
   const { t } = useTranslation()
   const [initial] = useState(() => {
     const timezone = tournament?.timezone ?? detectBrowserTimezone()
@@ -53,6 +55,11 @@ export function TournamentDialog({ tournament, registrationCount = 0, onClose, o
     ? COMMON_TIMEZONES
     : [{ id: form.timezone, label: form.timezone }, ...COMMON_TIMEZONES]
 
+  const remakesBracket = !!tournament && tournament.status !== 'registration_open' && form.format !== tournament.format
+  const formatHint = formatLocked
+    ? t('tournamentPage.formatLocked')
+    : remakesBracket && t('tournamentPage.formatRemakesBracket')
+
   const handleSubmit = async () => {
     const name = form.name.trim()
     if (!name) return setError(t('tournamentPage.nameRequired'))
@@ -73,7 +80,7 @@ export function TournamentDialog({ tournament, registrationCount = 0, onClose, o
 
     setSubmitting(true)
     setError(null)
-    const ok = await onSubmit({
+    const result = await onSubmit({
       name,
       description: form.description.trim(),
       gameName: form.gameName,
@@ -83,7 +90,8 @@ export function TournamentDialog({ tournament, registrationCount = 0, onClose, o
       timezone: startDate ? form.timezone : null,
     })
     setSubmitting(false)
-    if (!ok) setError(tournament ? t('tournamentPage.updateFailed') : t('tournamentPage.createFailed'))
+    if (typeof result === 'string') setError(result)
+    else if (!result) setError(tournament ? t('tournamentPage.updateFailed') : t('tournamentPage.createFailed'))
   }
 
   return (
@@ -116,19 +124,21 @@ export function TournamentDialog({ tournament, registrationCount = 0, onClose, o
         <Field label={t('tournamentPage.descriptionOptional')}>
           <Input value={form.description} maxLength={200} onChange={(e) => update({ description: e.target.value })} />
         </Field>
-        <Grid columns={tournament ? '1fr' : '1fr 1fr'}>
+        <Grid columns="1fr 1fr">
           <GameSelect
             label={t('tournamentPage.game')}
             value={form.gameName}
             onChange={(gameName) => update({ gameName })}
           />
-          {!tournament && (
-            <Field label={t('tournamentPage.format')}>
-              <Select value={form.format} onChange={(e) => update({ format: e.target.value as TournamentFormat })}>
-                {FORMATS.map((format) => <option key={format} value={format}>{t(FORMAT_LABELS[format])}</option>)}
-              </Select>
-            </Field>
-          )}
+          <Field label={t('tournamentPage.format')} hint={formatHint}>
+            <Select
+              value={form.format}
+              disabled={formatLocked}
+              onChange={(e) => update({ format: e.target.value as TournamentFormat })}
+            >
+              {FORMATS.map((format) => <option key={format} value={format}>{t(FORMAT_LABELS[format])}</option>)}
+            </Select>
+          </Field>
         </Grid>
         <Field
           label={t('tournamentPage.maxParticipants')}

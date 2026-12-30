@@ -23,6 +23,7 @@ type LobbyPageProps = {
   // in-match pair only renders when this is provided; AppV2 only provides it in the debug
   // lobby, where the mock opponents are always shown paired up (useWebSocket/injectMockUsers).
   onSpectateMatch?: (matchId: string) => void;
+  onRecordMatch?: () => void;
 };
 
 export function LobbyPage({
@@ -42,6 +43,7 @@ export function LobbyPage({
   unreachableUids,
   onMeasurePing,
   onSpectateMatch,
+  onRecordMatch,
 }: LobbyPageProps) {
   return (
     <Grid columns="1fr 310px" style={{ gridTemplateRows: "minmax(0, 1fr)" }}>
@@ -67,6 +69,7 @@ export function LobbyPage({
         unreachableUids={unreachableUids}
         onMeasurePing={onMeasurePing}
         onSpectateMatch={onSpectateMatch}
+        onRecordMatch={onRecordMatch}
       />
     </Grid>
   );

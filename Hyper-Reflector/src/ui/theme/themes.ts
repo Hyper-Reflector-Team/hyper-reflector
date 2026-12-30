@@ -29,7 +29,7 @@ export const reflector: UiTheme = {
   font: {
     family: 'ui-sans-serif, system-ui, sans-serif',
     size: { xs: '12px', sm: '13px', md: '14px', lg: '16px', xl: '22px' },
-    weight: { normal: 400, bold: 600 },
+    weight: { normal: 400, medium: 500, bold: 600 },
   },
   control: { sm: '26px', md: '34px', lg: '40px' },
   pattern: { opacity: 1, filter: 'none', blend: 'normal' },

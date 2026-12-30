@@ -1,42 +1,44 @@
-import { FORMAT_LABELS } from "../components/tournament/formats";
+import { FORMAT_LABELS } from "../tournament/formats";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, RefreshCcw, Save, Trophy } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import api from "../external-api/requests";
-import { validateName } from "../utils/validation";
-import { auth } from "../utils/firebase";
-import type { V2User, TournamentHistoryEntry, UserTitleData } from "../types";
-import { CountryFlag } from "../components/CountryFlag";
-import { UserTitle } from "../components/UserTitle";
-import { MatchReplay, type ReplayFrame } from "../components/MatchReplay";
-import { MatchCard } from "../components/profile/MatchCard";
-import type { MatchDetail, PlayerMatch, PlayerStats, ProfileData } from "../components/profile/types";
-import { SuperArtDonut, SuperArtLegend } from "../components/stats/SuperArtDonut";
-import { readPositionReplayFile } from "../utils/matchFiles";
+import api from "../../external-api/requests";
+import { validateName } from "../../utils/validation";
+import { auth } from "../../utils/firebase";
+import type { V2User, TournamentHistoryEntry, UserTitleData } from "../../types";
+import { CountryFlag } from "../CountryFlag";
+import { UserTitle } from "../UserTitle";
+import { MatchReplay, type ReplayFrame } from "../MatchReplay";
+import { MatchCard } from "../profile/MatchCard";
+import type { MatchDetail, PlayerMatch, PlayerStats, ProfileData } from "../profile/types";
+import { SuperArtDonut, SuperArtLegend } from "../stats/SuperArtDonut";
+import { PLAYERS_PAGE_WIDTH } from "./pageWidth";
+import { readPositionReplayFile } from "../../utils/matchFiles";
 import {
   Avatar, Badge, Button, ErrorText, Field, Grid, Heading, Input, ListButton, Page, Panel, Row, Section, Spinner,
   Stack, StatCard, Text,
-} from "../ui";
+} from "../../ui";
 
 // Position replay is an unfinished prototype (parsing is fragile, no UI polish) —
 // hidden until it's ready. Flip to true to bring it back for local testing.
 const SHOW_POSITION_REPLAY_PROTOTYPE = false;
 
-type PlayerProfilePageProps = {
+type PlayerProfileProps = {
   profileUid: string;
   currentUser: V2User | null;
-  onBack: () => void;
+  /** Leave out when there is nothing to go back to. */
+  onBack?: () => void;
   onUserUpdated?: (updated: Partial<V2User>) => void;
   onNavigateToProfile?: (uid: string) => void;
 };
 
-export function PlayerProfilePage({
+export function PlayerProfile({
   profileUid,
   currentUser,
   onBack,
   onUserUpdated,
   onNavigateToProfile,
-}: PlayerProfilePageProps) {
+}: PlayerProfileProps) {
   const { t } = useTranslation();
   const isSelf = !!currentUser && currentUser.uid === profileUid;
   const canEdit = isSelf;
@@ -124,7 +126,7 @@ export function PlayerProfilePage({
         setTitles(merged);
       }
     } catch (err) {
-      console.error("[v2] PlayerProfilePage: loadProfile failed", err);
+      console.error("[v2] PlayerProfile: loadProfile failed", err);
     } finally {
       setProfileLoading(false);
     }
@@ -164,7 +166,7 @@ export function PlayerProfilePage({
           setMatchCursor({});
         }
       } catch (err) {
-        console.error("[v2] PlayerProfilePage: fetchMatches failed", err);
+        console.error("[v2] PlayerProfile: fetchMatches failed", err);
       } finally {
         setMatchesLoading(false);
       }
@@ -189,7 +191,7 @@ export function PlayerProfilePage({
         setTournamentHistory((prev) => (reset ? entries : [...prev, ...entries]));
         setTournamentHistoryCursor(res?.nextCursor ?? null);
       } catch (err) {
-        console.error("[v2] PlayerProfilePage: fetchTournamentHistory failed", err);
+        console.error("[v2] PlayerProfile: fetchTournamentHistory failed", err);
       } finally {
         setTournamentHistoryLoading(false);
       }
@@ -312,7 +314,7 @@ export function PlayerProfilePage({
       setGravEmailEditing(false);
       onUserUpdated?.(payload as Partial<V2User>);
     } catch (err) {
-      console.error("[v2] PlayerProfilePage: saveProfile failed", err);
+      console.error("[v2] PlayerProfile: saveProfile failed", err);
       setSaveError(t("playerProfilePage.updateFailed"));
     } finally {
       setSaving(false);
@@ -434,11 +436,15 @@ export function PlayerProfilePage({
   );
 
   return (
-    <Page width={820}>
+    <Page width={PLAYERS_PAGE_WIDTH}>
       <Row justify="space-between">
-        <Button type="button" variant="ghost" onClick={onBack}>
-          <ArrowLeft size={14} /> {t("playerProfilePage.backToProfiles")}
-        </Button>
+        {onBack ? (
+          <Button type="button" variant="ghost" onClick={onBack}>
+            <ArrowLeft size={14} /> {t("playerProfilePage.back")}
+          </Button>
+        ) : (
+          <Heading>{t("playersPage.myProfile")}</Heading>
+        )}
         <Button type="button" onClick={() => void loadProfile()}>
           <RefreshCcw size={13} /> {t("playerProfilePage.refresh")}
         </Button>

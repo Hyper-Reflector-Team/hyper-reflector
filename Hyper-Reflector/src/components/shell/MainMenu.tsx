@@ -1,17 +1,16 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
-import { Button, Spacer, Tabs, Text } from '../../ui'
+import { Spacer, Tabs, Text } from '../../ui'
+import { MENU_ITEM_WIDTH, MenuButton } from './MenuButton'
 
-export type Page = 'lobby' | 'code' | 'home' | 'profiles' | 'settings' | 'lab' | 'data' | 'pools'
+export type Page = 'lobby' | 'code' | 'pools' | 'players' | 'lab' | 'settings'
 
 const ITEMS: { id: Page; labelKey: string }[] = [
-  { id: 'home', labelKey: 'nav.home' },
   { id: 'lobby', labelKey: 'nav.lobby' },
   { id: 'code', labelKey: 'codeMatch.title' },
   { id: 'pools', labelKey: 'nav.pools' },
-  { id: 'profiles', labelKey: 'nav.profiles' },
-  { id: 'data', labelKey: 'nav.data' },
+  { id: 'players', labelKey: 'nav.players' },
   { id: 'lab', labelKey: 'nav.lab' },
   { id: 'settings', labelKey: 'nav.settings' },
 ]
@@ -27,6 +26,9 @@ const Bar = styled.header`
   background: ${({ theme }) => theme.colors.panel};
   border: 1px solid ${({ theme }) => theme.colors.border};
   border-radius: ${({ theme }) => theme.radius.lg};
+
+  .detail { white-space: nowrap; }
+  @media (max-width: 1180px) { .detail { display: none; } }
 `
 
 type MainMenuProps = {
@@ -48,12 +50,13 @@ export function MainMenu({ currentPage, onNavigate, pages, onSignIn, children }:
         label={t('nav.menu')}
         active={currentPage}
         onChange={onNavigate}
+        itemWidth={MENU_ITEM_WIDTH}
         items={items.map(({ id, labelKey }) => ({ id, label: t(labelKey) }))}
       />
       <Spacer />
-      <Text size="xs" tone="muted">{__APP_VERSION__}</Text>
+      <Text className="detail" size="xs" tone="muted">{__APP_VERSION__}</Text>
       {children}
-      {onSignIn && <Button type="button" onClick={onSignIn}>{t('nav.signIn')}</Button>}
+      {onSignIn && <MenuButton type="button" onClick={onSignIn}>{t('nav.signIn')}</MenuButton>}
     </Bar>
   )
 }

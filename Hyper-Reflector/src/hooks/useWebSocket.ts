@@ -11,7 +11,7 @@ import {
   declineCall as webrtcDeclineCall,
   closeConnectionWithUser,
 } from '../webRTC/WebPeer'
-import { isLabTestMatchActive, isMockUserId, startMockMatch, startMockSpectateMatch, startProxyMatch } from '../match'
+import { isLabTestMatchActive, isMockUserId, recordMockUsers, startMockMatch, startMockSpectateMatch, startProxyMatch } from '../match'
 import api from '../external-api/requests'
 import { auth } from '../utils/firebase'
 import { isTauriEnv } from '../utils/pathSettings'
@@ -1669,6 +1669,16 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     }
   }, [])
 
+  const recordMockReplay = useCallback(async (): Promise<void> => {
+    if (activeLobbyIdRef.current.trim().toLowerCase() !== 'debug' || isInMatchRef.current) return
+    try {
+      await recordMockUsers()
+      addSystemMessage('Recording this match on the server. Close both games to finish the replay.')
+    } catch (err) {
+      addSystemMessage(`Could not record a replay: ${err instanceof Error ? err.message : String(err)}.`)
+    }
+  }, [addSystemMessage])
+
   return {
     status,
     isReconnecting,
@@ -1708,6 +1718,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     sendTournamentSubscribe,
     sendTournamentUnsubscribe,
     startMockSpectateTest,
+    recordMockReplay,
     codeMatch,
   }
 }
