@@ -21,11 +21,7 @@ use proxy::{kill_emulator_only, renew_match_login, start_proxy, start_relayed_ma
 mod palette;
 mod relay;
 mod replay;
-use replay::{
-    delete_replay_file, list_replay_files, replay_appliance_status, replay_request_session,
-    resolve_replay_data_dir, save_replay_file, start_replay_appliance, stop_replay_appliance,
-    watch_replay, ApplianceState,
-};
+use replay::{save_replay_file, watch_replay};
 
 // This saves the child process
 struct MockChild {
@@ -715,7 +711,6 @@ pub fn run() {
         .manage(Arc::new(Mutex::new(ProcState::default())))
         .manage(AudioState::default())
         .manage(ProxyManager::new())
-        .manage(ApplianceState::new())
         .manage(capture::CaptureState::default())
         .manage(relay::RelayTest::default())
         .manage(relay::pings::PingRelay::default())
@@ -756,14 +751,7 @@ pub fn run() {
             write_files_text,
             extract_palette_to_json,
             write_hyper_settings_cmd,
-            start_replay_appliance,
-            stop_replay_appliance,
-            replay_appliance_status,
-            replay_request_session,
-            list_replay_files,
             watch_replay,
-            resolve_replay_data_dir,
-            delete_replay_file,
             save_replay_file,
             capture::start_capture,
             capture::stop_capture,

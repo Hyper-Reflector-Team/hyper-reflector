@@ -1,52 +1,35 @@
-import { useState } from "react";
 import { Download, Eye, Play } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { downloadReplay, watchReplay } from "../../match/replays";
 import { formatBytes } from "../../utils/formatBytes";
-import { Button, ErrorText, Row, Stack, Text } from "../../ui";
+import { Button, IconButton, Row, Text } from "../../ui";
 import type { MatchReplayInfo } from "./types";
+import type { useReplay } from "./useReplay";
 
-export function ReplayActions({ replay }: { replay: MatchReplayInfo }) {
+type ReplayActionsProps = { replay: MatchReplayInfo; state: ReturnType<typeof useReplay> };
+
+export function ReplayActions({ replay, state: { busy, views, watch, download } }: ReplayActionsProps) {
   const { t } = useTranslation();
-  const [busy, setBusy] = useState(false);
-  const [views, setViews] = useState(replay.views);
-  const [savedTo, setSavedTo] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const run = async (action: typeof watchReplay, showPath: boolean) => {
-    setBusy(true);
-    setError(null);
-    setSavedTo(null);
-    try {
-      const saved = await action(replay.id);
-      setViews(saved.views);
-      if (showPath) setSavedTo(saved.path);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
+  const viewsLabel = t("replays.viewCount", { count: views });
   return (
-    <Stack gap="xs">
-      <Row justify="space-between">
-        <Row>
-          <Button type="button" size="sm" variant="primary" disabled={busy} onClick={() => void run(watchReplay, false)}>
-            <Play size={12} /> {t("replays.watch")}
-          </Button>
-          <Button type="button" size="sm" disabled={busy} onClick={() => void run(downloadReplay, true)}>
-            <Download size={12} /> {t("replays.download")}
-          </Button>
-          {replay.size !== undefined && <Text size="sm" tone="muted">{formatBytes(replay.size)}</Text>}
-        </Row>
-        <Row gap="xs">
-          <Eye size={12} aria-hidden />
-          <Text size="sm" tone="muted">{t("replays.viewCount", { count: views })}</Text>
-        </Row>
+    <>
+      <Button type="button" size="sm" disabled={busy} onClick={watch}>
+        <Play size={12} /> {t("replays.watch")}
+      </Button>
+      <IconButton
+        type="button"
+        size="sm"
+        title={t("replays.download")}
+        aria-label={t("replays.download")}
+        disabled={busy}
+        onClick={download}
+      >
+        <Download size={13} />
+      </IconButton>
+      <Text size="xs" tone="muted" style={{ flex: 1 }}>{replay.size !== undefined && formatBytes(replay.size)}</Text>
+      <Row gap="xs" title={viewsLabel}>
+        <Eye size={12} aria-hidden />
+        <Text size="xs" tone="muted" aria-label={viewsLabel}>{views}</Text>
       </Row>
-      {savedTo && <Text as="p" size="sm" tone="muted">{t("replays.savedTo", { path: savedTo })}</Text>}
-      {error && <ErrorText>{t("replays.failed", { reason: error })}</ErrorText>}
-    </Stack>
+    </>
   );
 }

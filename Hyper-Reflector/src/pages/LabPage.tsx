@@ -10,12 +10,7 @@ import {
 } from '../utils/pathSettings'
 import { GameSelect } from '../components/GameSelect'
 import { PathPicker } from '../components/PathPicker'
-import { PingCheckPanel } from '../components/lobby/PingCheckPanel'
-import { StreamTestPanel } from '../components/stream/StreamTestPanel'
-import { ReplayAppliancePanel } from '../components/replay/ReplayAppliancePanel'
-import type { V2User } from '../types'
-import type { PingRecord } from '../pings/pingRecords'
-import { Button, Checkbox, ErrorText, Field, Input, Page, Row, Section, Stack, Text } from '../ui'
+import { Button, Checkbox, Divider, ErrorText, Field, Input, Page, Row, Section, Stack, Text } from '../ui'
 
 const SFIII_ROM = 'sfiii3nr1'
 
@@ -23,10 +18,7 @@ const SFIII_ROM = 'sfiii3nr1'
 // Flip to true to bring it back for local testing.
 const SHOW_PALETTE_EXTRACTOR = false
 
-/** Leave out pings and users when nobody is signed in. */
-type LabPageProps = { pings?: PingRecord[]; users?: V2User[] }
-
-export function LabPage({ pings, users }: LabPageProps) {
+export function LabPage() {
   const { t } = useTranslation()
   const emulatorPath = useSettingsStore(s => s.emulatorPath)
   const setEmulatorPath = useSettingsStore(s => s.setEmulatorPath)
@@ -184,37 +176,39 @@ export function LabPage({ pings, users }: LabPageProps) {
   return (
     <Page title={t('labPage.title')}>
       <Section title={t('labPage.trainingMode')}>
-        <GameSelect
-          label={t('labPage.game')}
-          value={labSelectedGame}
-          onChange={rom => {
-            setLabSelectedGame(rom)
-            setError(null)
-            setLaunched(false)
-          }}
-        />
         <Row wrap>
+          <div style={{ flex: '1 1 240px' }}>
+            <GameSelect
+              ariaLabel={t('labPage.game')}
+              value={labSelectedGame}
+              onChange={rom => {
+                setLabSelectedGame(rom)
+                setError(null)
+                setLaunched(false)
+              }}
+            />
+          </div>
           <Button type="button" variant="primary" disabled={launching} onClick={() => void handleLaunch()}>
             <Play size={14} />
             {launching ? t('labPage.launching') : t('labPage.launchTrainingMode')}
           </Button>
-          {launched && !error && <Text size="sm" tone="good">{t('labPage.launchedSuccessfully')}</Text>}
         </Row>
+        {launched && !error && <Text as="p" size="sm" tone="good">{t('labPage.launchedSuccessfully')}</Text>}
         <ErrorText>{error}</ErrorText>
       </Section>
 
-      <Section title={t('labPage.emulator')}>
+      <Section title={t('labPage.files')}>
         <PathPicker
+          label={t('labPage.emulator')}
           path={emulatorPath || t('labPage.usingDefaultPath')}
-          browseLabel={t('labPage.browseForEmulator')}
+          browseLabel={t('labPage.browse')}
           onBrowse={() => void pickEmulator()}
         />
-      </Section>
-
-      <Section title={t('labPage.luaScript')}>
+        <Divider />
         <PathPicker
+          label={t('labPage.luaScript')}
           path={displayedLuaPath || (isSfiii ? t('labPage.default') : t('labPage.noneSelected'))}
-          browseLabel={t('labPage.browseForScript')}
+          browseLabel={t('labPage.browse')}
           onBrowse={() => void pickLua()}
         >
           {hasCustomLua && (
@@ -225,12 +219,6 @@ export function LabPage({ pings, users }: LabPageProps) {
           )}
         </PathPicker>
       </Section>
-
-      <ReplayAppliancePanel gameName={labSelectedGame} />
-
-      <StreamTestPanel />
-
-      {pings && users && <PingCheckPanel pings={pings} users={users} />}
 
       {SHOW_PALETTE_EXTRACTOR && (
         <Section title={t('labPage.paletteExtractor')} icon={Palette}>

@@ -3,10 +3,11 @@ import { useTranslation } from 'react-i18next'
 import { prefersReducedMotion, useCountTo } from '../../hooks/useCountTo'
 import { useRankName } from '../../hooks/useRankName'
 import { summarizeElo, type EloMatch } from '../../match/eloSummary'
-import { getRank, getRankProgress } from '../../ranks'
-import { Button, Modal, ProgressBar, Row, Stack, Text } from '../../ui'
+import { getRank } from '../../ranks'
+import { Button, Modal, Row, Stack, Text } from '../../ui'
 import { useSettingsStore } from '../../state/store'
 import { playPop, playRankUp, prepareEloSounds } from '../../utils/eloSounds'
+import { RankProgress } from '../RankProgress'
 import { RankImage } from './RankImage'
 
 const signed = (value: number) => (value > 0 ? `+${value}` : String(value))
@@ -46,9 +47,7 @@ function EloResult({ before, after, wins, losses, opponentName, onClose }: EloRe
   useEloSounds(elo, before, after)
   const rank = getRank(elo)
   const isRankUp = rank.minElo > getRank(before).minElo
-  const { next, progress } = getRankProgress(elo)
   const change = after - before
-  const nextLabel = next ? t('eloPopup.toNext', { elo: next.minElo - elo, rank: rankName(next) }) : t('eloPopup.highest')
 
   return (
     <Modal
@@ -69,8 +68,7 @@ function EloResult({ before, after, wins, losses, opponentName, onClose }: EloRe
           <Text bold size="xl" style={{ fontVariantNumeric: 'tabular-nums' }}>{elo}</Text>
           <Text bold size="lg" tone={change > 0 ? 'good' : change < 0 ? 'bad' : 'muted'}>{signed(change)}</Text>
         </Row>
-        <ProgressBar value={progress} label={nextLabel} />
-        <Text size="xs" tone="muted">{nextLabel}</Text>
+        <RankProgress elo={elo} />
       </Stack>
     </Modal>
   )

@@ -24,7 +24,7 @@ export function Rankings({ ownCountry, onOpenProfile }: RankingsProps) {
 
   const statLine = ({ stats }: LeaderboardEntry) =>
     board.sortBy === "elo"
-      ? t("profilesPage.eloStatLine", { elo: stats?.accountElo ?? "—" })
+      ? undefined
       : t("profilesPage.winsStatLine", { wins: stats?.totalWins ?? 0, games: stats?.totalGames ?? 0 });
 
   return (
@@ -50,14 +50,12 @@ export function Rankings({ ownCountry, onOpenProfile }: RankingsProps) {
           {!search.searching && !search.failed && search.players.length === 0 && (
             <Text as="p" size="sm" tone="muted">{t("profilesPage.noPlayersFound", { term: search.term })}</Text>
           )}
-          <Stack as="ul">
+          <Stack as="ul" gap="xs">
             {search.players.map((user) => (
               <PlayerCard
                 key={user.uid ?? user.userName}
                 user={user}
-                statLine={
-                  user.accountElo !== undefined ? t("profilesPage.eloStatLine", { elo: user.accountElo }) : undefined
-                }
+                elo={user.accountElo}
                 onView={onOpenProfile}
               />
             ))}
@@ -70,7 +68,12 @@ export function Rankings({ ownCountry, onOpenProfile }: RankingsProps) {
         <Section
           title={t("playersPage.leaderboard")}
           accessory={
-            <RefreshButton disabled={loading} onClick={() => void refresh()} />
+            <Row>
+              {region === "other" && (
+                <CountryPicker value={pickedCountry} onChange={setPickedCountry} onClear={() => setPickedCountry(null)} />
+              )}
+              <RefreshButton disabled={loading} onClick={() => void refresh()} />
+            </Row>
           }
         >
           <Row wrap justify="space-between">
@@ -84,31 +87,27 @@ export function Rankings({ ownCountry, onOpenProfile }: RankingsProps) {
                 { id: "wins", label: t("profilesPage.mostWins") },
               ]}
             />
-            <Row wrap>
-              {region === "other" && (
-                <CountryPicker value={pickedCountry} onChange={setPickedCountry} onClear={() => setPickedCountry(null)} />
-              )}
-              <Tabs
-                label={t("playersPage.region")}
-                size="sm"
-                active={region}
-                onChange={setRegion}
-                items={[
-                  { id: "all", label: t("profilesPage.filterAll") },
-                  { id: "mine", label: t("profilesPage.filterMyRegion"), disabled: !ownCountry },
-                  { id: "other", label: t("profilesPage.filterOtherRegion") },
-                ]}
-              />
-            </Row>
+            <Tabs
+              label={t("playersPage.region")}
+              size="sm"
+              active={region}
+              onChange={setRegion}
+              items={[
+                { id: "all", label: t("profilesPage.filterAll") },
+                { id: "mine", label: t("profilesPage.filterMyRegion"), disabled: !ownCountry },
+                { id: "other", label: t("profilesPage.filterOtherRegion") },
+              ]}
+            />
           </Row>
           {board.entries.length === 0 &&
             (loading ? <Spinner /> : <Text as="p" size="sm" tone="muted">{t("profilesPage.noPlayersYet")}</Text>)}
-          <Stack as="ol" aria-busy={loading} style={{ opacity: loading ? 0.6 : 1 }}>
+          <Stack as="ol" gap="xs" aria-busy={loading} style={{ opacity: loading ? 0.6 : 1 }}>
             {board.entries.map((entry, i) => (
               <PlayerCard
                 key={entry.user.uid ?? i}
                 user={entry.user}
-                rank={i + 1}
+                place={i + 1}
+                elo={entry.stats?.accountElo}
                 statLine={statLine(entry)}
                 onView={onOpenProfile}
               />

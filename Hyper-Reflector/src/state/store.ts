@@ -78,17 +78,6 @@ type SettingsState = {
     setCodeMatchGame: (rom: string) => void
     isAfkPref: boolean
     setIsAfkPref: (v: boolean) => void
-    // ReplayAppliance test harness (Lab page)
-    replayAppliancePath: string
-    setReplayAppliancePath: (path: string) => void
-    replayApplianceHost: string
-    setReplayApplianceHost: (host: string) => void
-    replayApplianceTcpPort: number
-    setReplayApplianceTcpPort: (port: number) => void
-    replayApplianceUdpPort: number
-    setReplayApplianceUdpPort: (port: number) => void
-    replayUseTestSession: boolean
-    setReplayUseTestSession: (on: boolean) => void
 }
 
 type SignalStatus = 'disconnected' | 'connecting' | 'connected' | 'error'
@@ -249,16 +238,6 @@ export const useSettingsStore = create<SettingsState>()(
             setCodeMatchGame: (rom) => set({ codeMatchGame: rom }),
             isAfkPref: false,
             setIsAfkPref: (v) => set({ isAfkPref: v }),
-            replayAppliancePath: '',
-            setReplayAppliancePath: (path) => set({ replayAppliancePath: path }),
-            replayApplianceHost: '127.0.0.1',
-            setReplayApplianceHost: (host) => set({ replayApplianceHost: host }),
-            replayApplianceTcpPort: 5000,
-            setReplayApplianceTcpPort: (port) => set({ replayApplianceTcpPort: port }),
-            replayApplianceUdpPort: 7002,
-            setReplayApplianceUdpPort: (port) => set({ replayApplianceUdpPort: port }),
-            replayUseTestSession: true,
-            setReplayUseTestSession: (on) => set({ replayUseTestSession: on }),
         }),
         {
             name: 'settings',

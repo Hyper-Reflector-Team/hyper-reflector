@@ -36,7 +36,7 @@ export function Replays({ onOpenProfile }: { onOpenProfile: (uid: string) => voi
             {term ? t("replays.noneFound", { term }) : t("replays.none")}
           </Text>
         ))}
-        <Stack aria-busy={loading} style={{ opacity: loading ? 0.6 : 1 }}>
+        <Stack gap="xs" aria-busy={loading} style={{ opacity: loading ? 0.6 : 1 }}>
           {matches.map((match) => {
             const matchId = match.sessionId ?? "";
             return (

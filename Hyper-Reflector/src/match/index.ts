@@ -38,16 +38,6 @@ type ReplayApplianceInfo = {
     sessionId: number
 }
 
-// Mirrors GGPOConsts.TEST_SESSION_ID in the appliance. Running it with --use-test-session
-// keeps this id permanently registered, which is the only way to get a working session id
-// today -- its TCP front door rejects live requests (see replay.rs for the details).
-export const REPLAY_TEST_SESSION_ID = 12345
-
-// Bytes of input per player (Program.cs INPUT_SIZE). The appliance divides TotalInputSize by
-// the player count to work out where each player's bytes land in the merged frame, so this
-// has to agree with what the emulator actually sends.
-export const REPLAY_INPUT_SIZE_PER_PLAYER = 5
-
 // The appliance shares the match server's address. The emulator only takes a numeric one.
 function replayTarget(replay?: MatchRecording | null, serverHost: string = keys.COTURN_IP): ReplayApplianceInfo | undefined {
     const host = serverHost === 'localhost' ? '127.0.0.1' : serverHost
@@ -297,72 +287,6 @@ export async function startMockSpectateMatch({ gameName }: MockSpectateMatchArgs
         matchId: `${matchId}-viewer-${i + 1}`,
         musicVolume,
     })))
-}
-
-type MockReplayMatchArgs = {
-    gameName?: string | null
-    host: string
-    udpPort: number
-    sessionId: number
-}
-
-// Dev/test tool: launches two local bot emulators that play each other and both report their
-// inputs to a running ReplayAppliance, which merges them into a single <sessionId>.replay
-// file. Mirrors startMockSpectateMatch above -- no opponent, backend, or matchmaking needed.
-// Requires the appliance to already be listening on host:udpPort with sessionId registered
-// (start it from the Lab page, or run it yourself with --use-test-session). This only spawns
-// emulators; it neither starts nor health-checks the appliance.
-export async function startMockReplayMatch({
-    gameName,
-    host,
-    udpPort,
-    sessionId,
-}: MockReplayMatchArgs): Promise<void> {
-    if (!useSettingsStore.getState().emulatorPath?.trim()) await ensureDefaultEmulatorPath()
-    const { emulatorPath, ggpoDelay, trainingPath, labMusicMuted } = useSettingsStore.getState()
-
-    if (!emulatorPath?.trim()) throw new Error('emulator path not set')
-
-    const romName = typeof gameName === 'string' && gameName.trim().length ? gameName.trim() : DEFAULT_GAME_ROM
-    const delay = Number.parseInt(ggpoDelay || '0', 10) || 0
-    const matchId = `mock-replay-${Date.now()}`
-    labTestMatchActive = true
-    const replay: ReplayApplianceInfo = { host, udpPort, sessionId }
-
-    const matchLuaPath = romName === DEFAULT_GAME_ROM
-        ? ((await resolveMatchLuaPath(emulatorPath)) || trainingPath)
-        : undefined
-
-    const playerArgs = buildEmulatorArgs({
-        emulatorPath,
-        playerIndex: 1,
-        localPort: 7000,
-        remotePort: 7001,
-        playerName: 'Replay P1',
-        delay,
-        luaPath: matchLuaPath,
-        rom: romName,
-        replay,
-    })
-
-    const opponentArgs = buildEmulatorArgs({
-        emulatorPath,
-        playerIndex: 2,
-        localPort: 7001,
-        remotePort: 7000,
-        playerName: 'Replay P2',
-        delay,
-        luaPath: undefined,
-        rom: romName,
-        replay,
-    })
-
-    const musicVolume = labMusicMuted ? 0 : 127
-    await invoke('kill_mock_emulators').catch(() => {})
-    await Promise.all([
-        invoke('launch_emulator', { exePath: emulatorPath, args: playerArgs, matchId, musicVolume }),
-        invoke('launch_emulator', { exePath: emulatorPath, args: opponentArgs, matchId, musicVolume }),
-    ])
 }
 
 type SpectateWatchArgsOptions = {

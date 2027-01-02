@@ -9,6 +9,8 @@ import { IconButton, Input, ListButton, Popover, Row, Stack, Text } from "../ui"
 const Wrap = styled.div`
   position: relative;
   width: 200px;
+
+  input { height: ${({ theme }) => theme.control.sm}; }
 `;
 
 type Country = { code: string; name: string };

@@ -1,9 +1,13 @@
-import { ArrowRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import styled from "@emotion/styled";
+import { useRankName } from "../hooks/useRankName";
+import { getRank } from "../ranks";
 import type { UserTitleData } from "../types";
-import { Avatar, Button, Row, Text } from "../ui";
+import { Avatar, Row, Text } from "../ui";
 import { CountryFlag } from "./CountryFlag";
+import { ProfileButton } from "./lobby/ProfileButton";
 import { PlayerName } from "./PlayerName";
+import { Rating } from "./Rating";
 import { UserTitle } from "./UserTitle";
 
 export type PlayerSummary = {
@@ -17,39 +21,47 @@ export type PlayerSummary = {
   knownAliases?: string[];
 };
 
+const Card = styled(Row)`
+  padding: 3px ${({ theme }) => theme.space.sm};
+  border-radius: ${({ theme }) => theme.radius.md};
+
+  &:hover, &:focus-within { background: ${({ theme }) => theme.colors.raised}; }
+`;
+
 type PlayerCardProps = {
   user: PlayerSummary;
-  rank?: number;
+  /** Their place in the list. */
+  place?: number;
+  elo?: number;
+  /** Shown instead of the name of their rank. */
   statLine?: string;
   onView?: (uid: string) => void;
 };
 
-export function PlayerCard({ user, rank, statLine, onView }: PlayerCardProps) {
+export function PlayerCard({ user, place, elo, statLine, onView }: PlayerCardProps) {
   const { t } = useTranslation();
+  const rankName = useRankName();
   const { uid } = user;
   const name = user.userName || t("profilesPage.unknownPlayer");
 
   return (
-    <Row as="li" gap="md">
-      {rank !== undefined && (
-        <Text size="sm" tone="muted" style={{ width: "4ch", textAlign: "right", flexShrink: 0 }}>#{rank}</Text>
+    <Card as="li" gap="md">
+      {place !== undefined && (
+        <Text size="sm" tone="muted" style={{ width: "4ch", textAlign: "right", flexShrink: 0 }}>#{place}</Text>
       )}
-      <Avatar name={user.userName || t("profilesPage.unknownFallback")} src={user.userProfilePic} />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <Row wrap gap="sm">
-          <PlayerName name={name} tag={user.tag}>
-            <Text truncate bold>{name}</Text>
-          </PlayerName>
-          <CountryFlag code={user.countryCode} />
-          <UserTitle title={user.userTitle} />
-        </Row>
-        {statLine && <Text as="p" size="sm" tone="muted">{statLine}</Text>}
-      </div>
-      {uid && onView && (
-        <Button type="button" size="sm" variant="ghost" onClick={() => onView(uid)}>
-          {t("profilesPage.view")} <ArrowRight size={12} />
-        </Button>
-      )}
-    </Row>
+      <Avatar name={user.userName || t("profilesPage.unknownFallback")} src={user.userProfilePic} size={34} />
+      <Row grow>
+        <CountryFlag code={user.countryCode} />
+        <PlayerName name={name} tag={user.tag}>
+          <Text truncate>{name}</Text>
+        </PlayerName>
+        <UserTitle title={user.userTitle} />
+      </Row>
+      <Text size="sm" tone="muted" style={{ flexShrink: 0 }}>
+        {statLine ?? (elo !== undefined && rankName(getRank(elo)))}
+      </Text>
+      {elo !== undefined && <Rating elo={elo} size={26} />}
+      {uid && <ProfileButton uid={uid} onView={onView} />}
+    </Card>
   );
 }

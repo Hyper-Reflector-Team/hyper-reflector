@@ -44,8 +44,8 @@ export function RomPathPicker() {
 
   return (
     <Stack gap="xs">
-      <Text as="p">{t("settingsPage.romDirectory")}</Text>
       <PathPicker
+        label={t("settingsPage.romDirectory")}
         path={romPath || t("settingsPage.notSet")}
         browseLabel={t("settingsPage.browseRomDirectory")}
         onBrowse={() => void pickRom()}

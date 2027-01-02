@@ -1,15 +1,18 @@
 import { FORMAT_LABELS } from "../tournament/formats";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Save, Trophy } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useConnectionLabel } from "../../hooks/useConnectionLabel";
+import { useRankName } from "../../hooks/useRankName";
+import { getRank } from "../../ranks";
 import api from "../../external-api/requests";
-import { validateName } from "../../utils/validation";
 import { auth } from "../../utils/firebase";
 import type { V2User, TournamentHistoryEntry, UserTitleData } from "../../types";
 import { CountryFlag } from "../CountryFlag";
 import { PlayerName } from "../PlayerName";
+import { RankProgress } from "../RankProgress";
 import { UserTitle } from "../UserTitle";
+import { EditProfileDialog } from "./EditProfileDialog";
 import { MatchReplay, type ReplayFrame } from "../MatchReplay";
 import { MatchCard } from "../profile/MatchCard";
 import type { PlayerMatch, PlayerStats, ProfileData } from "../profile/types";
@@ -20,8 +23,7 @@ import { ModBadge } from "../moderation/ModBadge";
 import { StaffControls } from "../moderation/StaffControls";
 import { readPositionReplayFile } from "../../utils/matchFiles";
 import {
-  Avatar, Badge, Button, ErrorText, Field, Grid, Heading, Input, ListButton, PageBody, Panel, Row, Section, Spinner,
-  Stack, StatCard, Text,
+  Avatar, Badge, Button, Grid, Heading, PageBody, Row, Section, Spinner, Stack, StatCard, Text,
 } from "../../ui";
 
 // Position replay is an unfinished prototype (parsing is fragile, no UI polish) —
@@ -47,6 +49,7 @@ export function PlayerProfile({
 }: PlayerProfileProps) {
   const { t } = useTranslation();
   const connection = useConnectionLabel(online?.connectionQuality);
+  const rankName = useRankName();
   const isSelf = !!currentUser && currentUser.uid === profileUid;
   const canEdit = isSelf;
 
@@ -62,15 +65,8 @@ export function PlayerProfile({
   const [matchesLoading, setMatchesLoading] = useState(false);
   const [charOpen, setCharOpen] = useState(false);
   const [matchesOpen, setMatchesOpen] = useState(false);
-  const [nameDraft, setNameDraft] = useState("");
-  const [nameInvalid, setNameInvalid] = useState(false);
-  const [pendingTitle, setPendingTitle] = useState<UserTitleData | null>(null);
-  const [gravEmailDraft, setGravEmailDraft] = useState("");
-  const [gravEmailEditing, setGravEmailEditing] = useState(false);
-  const [titlePickerOpen, setTitlePickerOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const { expandedId, fetchingId, details, toggle, reset: resetDetails } = useMatchDetails();
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
   const [replayFrames, setReplayFrames] = useState<ReplayFrame[] | null>(null);
   const [tournamentHistoryOpen, setTournamentHistoryOpen] = useState(false);
   const [tournamentHistory, setTournamentHistory] = useState<TournamentHistoryEntry[]>([]);
@@ -85,9 +81,6 @@ export function PlayerProfile({
     setPlayerStats(null);
     setMatches([]);
     setMatchCursor({});
-    setGravEmailEditing(false);
-    setTitlePickerOpen(false);
-    setSaveError(null);
     resetDetails();
     setTournamentHistory([]);
     setTournamentHistoryCursor(null);
@@ -100,9 +93,6 @@ export function PlayerProfile({
       if (userData) {
         const p = userData as ProfileData;
         setProfile(p);
-        setNameDraft(p.userName || "");
-        setPendingTitle(p.userTitle || null);
-        setGravEmailDraft(p.gravEmail || "");
       }
       if (statsData?.playerStatSet)
         setPlayerStats(statsData.playerStatSet as PlayerStats);
@@ -265,16 +255,6 @@ export function PlayerProfile({
     });
   }, [matchesOpen, replayFrames]);
 
-  // ── Name validation ───────────────────────────────────────────────────────────
-
-  const [nameError, setNameError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const error = validateName(nameDraft)
-    setNameInvalid(error !== null);
-    setNameError(error);
-  }, [nameDraft]);
-
   // ── Derived ───────────────────────────────────────────────────────────────────
 
   const winStats = useMemo(() => {
@@ -296,136 +276,25 @@ export function PlayerProfile({
   const elo = playerStats?.accountElo ?? profile?.accountElo;
   const displayElo = elo !== undefined && elo !== null ? Math.round(elo) : null;
 
-  // ── Save ──────────────────────────────────────────────────────────────────────
-
-  const saveProfile = async () => {
-    if (!canEdit || !profile || !auth.currentUser) return;
-    const payload: Record<string, unknown> = {};
-    const trimName = nameDraft.trim();
-    if (!nameInvalid && trimName && trimName !== profile.userName)
-      payload.userName = trimName;
-    if (pendingTitle && pendingTitle.title !== profile.userTitle?.title)
-      payload.userTitle = pendingTitle;
-    const trimGravEmail = gravEmailDraft.trim();
-    if (gravEmailEditing && trimGravEmail !== (profile.gravEmail ?? ""))
-      payload.gravEmail = trimGravEmail;
-    if (!Object.keys(payload).length) return;
-    setSaving(true);
-    setSaveError(null);
-    try {
-      await api.updateUserData(auth, payload);
-      setProfile((prev) => (prev ? { ...prev, ...payload } : prev));
-      setGravEmailEditing(false);
-      onUserUpdated?.(payload as Partial<V2User>);
-    } catch (err) {
-      console.error("[v2] PlayerProfile: saveProfile failed", err);
-      setSaveError(t("playerProfilePage.updateFailed"));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // ── Match expand ─────────────────────────────────────────────────────────────
-
   const aliases = Array.isArray(profile?.knownAliases) ? profile.knownAliases : [];
   const winStreak = profile?.winStreak ?? 0;
 
   // ── Render ────────────────────────────────────────────────────────────────────
 
-  const editPanel = canEdit && (
-    <Stack gap="md" style={{ width: 260 }}>
-      <Field label={t("playerProfilePage.displayName")} error={nameInvalid && nameError}>
-        <Input
-          type="text"
-          value={nameDraft}
-          maxLength={16}
-          aria-invalid={nameInvalid}
-          onChange={(e) => setNameDraft(e.target.value)}
-        />
-      </Field>
-
-      {gravEmailEditing ? (
-        <Field label={t("playerProfilePage.gravatarEmail")}>
-          <Input
-            type="email"
-            autoFocus
-            value={gravEmailDraft}
-            placeholder={t("playerProfilePage.gravatarPlaceholder")}
-            onChange={(e) => setGravEmailDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              setGravEmailDraft(profile?.gravEmail || "");
-              setGravEmailEditing(false);
-            }}
-          />
-        </Field>
-      ) : (
-        <Stack gap="xs">
-          <Text size="sm" tone="muted">{t("playerProfilePage.gravatarEmail")}</Text>
-          <Row justify="space-between">
-            <Text tone={profile?.gravEmail ? "text" : "muted"}>
-              {profile?.gravEmail ? t("playerProfilePage.gravatarSet") : t("playerProfilePage.notSet")}
-            </Text>
-            <Button type="button" size="sm" onClick={() => setGravEmailEditing(true)}>
-              {t("playerProfilePage.edit")}
-            </Button>
-          </Row>
-        </Stack>
-      )}
-
-      {titles.length > 0 && (
-        <Stack gap="xs">
-          <Text size="sm" tone="muted">{t("playerProfilePage.titleFlair")}</Text>
-          <Row justify="space-between">
-            {pendingTitle?.title ? (
-              <UserTitle title={pendingTitle} size="sm" />
-            ) : (
-              <Text tone="muted">{t("playerProfilePage.none")}</Text>
-            )}
-            <Button
-              type="button"
-              size="sm"
-              aria-expanded={titlePickerOpen}
-              onClick={() => setTitlePickerOpen((open) => !open)}
-            >
-              {t("playerProfilePage.change")}
-            </Button>
-          </Row>
-          {titlePickerOpen && (
-            <Panel>
-              <Stack scroll gap="none" pad="xs" style={{ maxHeight: 180 }}>
-                {titles.map((title) => (
-                  <ListButton
-                    key={title.title}
-                    type="button"
-                    selected={pendingTitle?.title === title.title}
-                    onClick={() => {
-                      setPendingTitle(title);
-                      setTitlePickerOpen(false);
-                    }}
-                  >
-                    <UserTitle title={title} size="sm" />
-                  </ListButton>
-                ))}
-              </Stack>
-            </Panel>
-          )}
-        </Stack>
-      )}
-
-      <ErrorText>{saveError}</ErrorText>
-      <Button type="button" variant="primary" block disabled={saving || nameInvalid} onClick={() => void saveProfile()}>
-        <Save size={13} />
-        {saving ? t("playerProfilePage.saving") : t("playerProfilePage.saveProfile")}
-      </Button>
-    </Stack>
-  );
-
   return (
     <PageBody>
       <Section
         title={t("header.profile")}
-        accessory={<RefreshButton disabled={profileLoading} onClick={() => void loadProfile()} />}
+        accessory={
+          <Row>
+            {canEdit && (
+              <Button type="button" size="sm" disabled={profileLoading || !profile} onClick={() => setEditing(true)}>
+                <Pencil size={12} /> {t("playerProfilePage.editProfile")}
+              </Button>
+            )}
+            <RefreshButton disabled={profileLoading} onClick={() => void loadProfile()} />
+          </Row>
+        }
       >
         <Stack gap="lg">
           {profileLoading ? (
@@ -440,10 +309,10 @@ export function PlayerProfile({
                 />
                 <Stack grow gap="xs" align="start">
                   <Row wrap>
+                    <CountryFlag code={profile.countryCode} />
                     <PlayerName name={profile.userName ?? ""} tag={profile.tag} extra={connection}>
                       <Heading as="h3">{profile.userName}</Heading>
                     </PlayerName>
-                    <CountryFlag code={profile.countryCode} />
                     <ModBadge show={profile.isModerator} />
                     {isSelf && <Text size="sm" tone="muted">{t("playerProfilePage.you")}</Text>}
                   </Row>
@@ -455,14 +324,9 @@ export function PlayerProfile({
                         : t("playerProfilePage.joinedUnknown"),
                     })}
                   </Text>
-                  <Row wrap gap="md">
-                    {displayElo !== null && (
-                      <Text size="sm">{t("playerProfilePage.eloValue", { elo: displayElo })}</Text>
-                    )}
-                    {winStreak > 0 && (
-                      <Text size="sm">{t("playerProfilePage.winStreak", { count: winStreak })}</Text>
-                    )}
-                  </Row>
+                  {winStreak > 0 && (
+                    <Text size="sm">{t("playerProfilePage.winStreak", { count: winStreak })}</Text>
+                  )}
                   {aliases.length > 0 && (
                     <Row>
                       <Text size="sm" tone="muted">
@@ -476,7 +340,18 @@ export function PlayerProfile({
                     </Row>
                   )}
                 </Stack>
-                {editPanel}
+                {displayElo !== null && (
+                  <Row gap="md" style={{ width: 300 }}>
+                    <img src={getRank(displayElo).image} alt="" width={80} height={80} />
+                    <Stack grow gap="xs">
+                      <Row align="baseline" justify="space-between">
+                        <Text bold size="lg">{rankName(getRank(displayElo))}</Text>
+                        <Text tone="muted">{t("playerList.elo", { elo: displayElo })}</Text>
+                      </Row>
+                      <RankProgress elo={displayElo} />
+                    </Stack>
+                  </Row>
+                )}
               </Row>
               <StaffControls key={profileUid} uid={profileUid} profile={profile} onChanged={() => void loadProfile()} />
               <Grid columns="repeat(4, 1fr)">
@@ -549,7 +424,7 @@ export function PlayerProfile({
         ) : matches.length === 0 ? (
           <Text size="sm" tone="muted">{t("playerProfilePage.noMatchesRecorded")}</Text>
         ) : (
-          matches.map((match, i) => {
+          <Stack gap="xs">{matches.map((match, i) => {
             const matchKey = match.sessionId || match.id || `${i}`;
             return (
               <MatchCard
@@ -562,13 +437,12 @@ export function PlayerProfile({
                 onOpenProfile={onNavigateToProfile}
               />
             );
-          })
+          })}</Stack>
         )}
       </Section>
 
       <Section
         title={t("tournamentPage.tournamentHistory")}
-        icon={Trophy}
         open={tournamentHistoryOpen}
         onToggle={() => setTournamentHistoryOpen((open) => !open)}
       >
@@ -603,6 +477,20 @@ export function PlayerProfile({
           <LoadMoreButton disabled={tournamentHistoryLoading} onClick={() => void fetchTournamentHistory(false)} />
         )}
       </Section>
+
+      {editing && profile && (
+        <EditProfileDialog
+          profile={profile}
+          titles={titles}
+          onClose={() => setEditing(false)}
+          onSaved={(changes) => {
+            setProfile({ ...profile, ...changes } as ProfileData);
+            onUserUpdated?.(changes);
+            // The server looks up the new picture.
+            if (changes.gravEmail !== undefined) void loadProfile();
+          }}
+        />
+      )}
     </PageBody>
   );
 }

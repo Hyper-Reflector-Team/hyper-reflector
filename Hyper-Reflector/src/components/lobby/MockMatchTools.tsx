@@ -23,7 +23,7 @@ export function MockMatchTools({ onSpectate, onRecord, onRelay }: MockTools) {
             type="button"
             size="sm"
             block
-            title="Debug: launches this match for real (two local games) and records it with the replay appliance set up in the Lab."
+            title="Debug: launches this match for real (two local games) and records it on the server."
             onClick={onRecord}
           >
             Record

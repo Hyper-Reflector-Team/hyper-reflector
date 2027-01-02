@@ -394,7 +394,7 @@ function AppV2Inner() {
             />
           )}
           {page === "code" && <CodeMatchPage codeMatch={codeMatch} isInMatch={isInMatch} />}
-          {page === "lab" && <LabPage pings={selfPings} users={onlineUsers} />}
+          {page === "lab" && <LabPage />}
           {page === "settings" && (
             <SettingsPage
               onLogout={handleLogout}

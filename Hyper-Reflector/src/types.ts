@@ -9,7 +9,7 @@ export type UserTitleData = {
   title: string
 }
 
-type Ping = { id: string; ping: number | string; source?: 'measured' | 'estimated'; estimate?: number | string }
+type Ping = { id: string; ping: number | string; source?: 'measured' | 'estimated' }
 
 export type V2User = {
   uid: string
