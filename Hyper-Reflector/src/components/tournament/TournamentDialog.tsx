@@ -142,7 +142,7 @@ export function TournamentDialog({ tournament, registrationCount = 0, formatLock
           />
         </Field>
         <Field label={t('tournamentPage.descriptionOptional')}>
-          <Input value={form.description} maxLength={200} onChange={(e) => update({ description: e.target.value })} />
+          <TextArea rows={2} value={form.description} maxLength={200} onChange={(e) => update({ description: e.target.value })} />
         </Field>
         <FieldGroup label={t('tournamentPage.countryOptional')}>
           <CountryPicker

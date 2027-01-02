@@ -122,6 +122,30 @@ export function TournamentDetail({
     />
   )
 
+  const helperActions = (
+    <>
+      {!source.isLocal && (
+        <CoOrganizersButton
+          tournament={tournament}
+          currentUid={currentUid}
+          problem={shownProblem}
+          onSearch={source.searchPlayers}
+          onAct={act}
+        />
+      )}
+      {source.getObsUrl && (
+        <CopyButton
+          text={source.getObsUrl(tournamentId)}
+          icon={<Video size={13} />}
+          label={t('tournamentPage.copyObsLink')}
+          copiedLabel={t('tournamentPage.linkCopied')}
+          title={t('tournamentPage.obsHint')}
+          onFail={copyFailed}
+        />
+      )}
+    </>
+  )
+
   const deleteTournament = async () => {
     setProblem(null)
     setDeleting(true)
@@ -195,7 +219,7 @@ export function TournamentDetail({
                 {[t(FORMAT_LABELS[tournament.format]), getGameName(tournament.gameName), matchLength(t, tournament), poolCount > 0 && t('tournamentPage.poolCount', { count: poolCount })]
                 .filter(Boolean).join(' · ')}
               </Text>
-              {tournament.description && <Text as="p" tone="muted">{tournament.description}</Text>}
+              {tournament.description && <Text as="p" tone="muted" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{tournament.description}</Text>}
               {tournament.country && <Text as="p" size="sm" tone="muted"><CountryText code={tournament.country} /></Text>}
               {coOrganizers.length > 0 && (
                 <Text as="p" size="sm" tone="muted">
@@ -212,7 +236,7 @@ export function TournamentDetail({
             </Stack>
             <PlayerCount count={registrations.length} max={tournament.maxParticipants} />
           </Row>
-          {isOrganizer && status === 'completed' && disqualify && <Row>{disqualify}</Row>}
+          {isOrganizer && isFinished && <Row wrap>{disqualify}{helperActions}</Row>}
           {isOrganizer && !isFinished && (
             <Stack role="group" aria-label={t('tournamentPage.organizerOnly')}>
               <Row wrap>
@@ -245,25 +269,7 @@ export function TournamentDetail({
                   </Button>
                 )}
                 {disqualify}
-                {!source.isLocal && (
-                  <CoOrganizersButton
-                    tournament={tournament}
-                    currentUid={currentUid}
-                    problem={shownProblem}
-                    onSearch={source.searchPlayers}
-                    onAct={act}
-                  />
-                )}
-                {source.getObsUrl && (
-                  <CopyButton
-                    text={source.getObsUrl(tournamentId)}
-                    icon={<Video size={13} />}
-                    label={t('tournamentPage.copyObsLink')}
-                    copiedLabel={t('tournamentPage.linkCopied')}
-                    title={t('tournamentPage.obsHint')}
-                    onFail={copyFailed}
-                  />
-                )}
+                {helperActions}
                 {ownsIt && (
                   <ConfirmButton
                     label={t('tournamentPage.cancelTournament')}
