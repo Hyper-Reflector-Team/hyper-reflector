@@ -7,6 +7,7 @@ async function load(file) {
   const { outputFiles } = await build({
     entryPoints: [fileURLToPath(new URL(`../src/utils/${file}`, import.meta.url))],
     bundle: true,
+    loader: { '.png': 'text' },
     format: 'esm',
     write: false,
   })
@@ -15,6 +16,7 @@ async function load(file) {
 const { groupPlayers, readMatches } = await load('lobbyMatches.ts')
 const { readStickerCode, stickerText } = await load('stickerCode.ts')
 const { groupMessages } = await load('groupMessages.ts')
+const { getRank, getRankProgress } = await load('../ranks.ts')
 const { addEloChange, newEloMatch, summarizeElo } = await load('../match/eloSummary.ts')
 
 const matches = readMatches([
@@ -75,4 +77,15 @@ test('players searching in other lobbies are listed once', () => {
   const queue = [{ uid: 'a', isRankQueued: true }, { uid: 'z', isRankQueued: true }]
   const { searching, available } = groupPlayers([{ uid: 'a', isRankQueued: true }, { uid: 'b' }], [], queue)
   assert.deepEqual([searching.map((u) => u.uid), available.map((u) => u.uid)], [['a', 'z'], ['b']])
+})
+
+test('ranks have three tiers, except grandmaster', () => {
+  const name = (elo) => `${getRank(elo).id} ${getRank(elo).tier}`.trim()
+  assert.deepEqual([0, 899, 900, 1200, 1299, 1300, 1369, 1370, 1440, 1499, 1500, 1899].map(name), [
+    'bronze I', 'bronze I', 'bronze II', 'silver II', 'silver III', 'gold I', 'gold I', 'gold II', 'gold III', 'gold III', 'platinum I', 'master III',
+  ])
+  assert.deepEqual([1900, 2600].map(name), ['grandmaster', 'grandmaster'])
+  assert.deepEqual([500, 1335, 2000].map((elo) => getRankProgress(elo).progress), [0, 0.5, 1])
+  assert.equal(getRankProgress(1899).next.id, 'grandmaster')
+  assert.equal(getRankProgress(1900).next, null)
 })

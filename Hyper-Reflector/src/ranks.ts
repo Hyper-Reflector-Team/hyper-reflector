@@ -5,26 +5,34 @@ import platinum from './assets/images/platinum.png'
 import master from './assets/images/master.png'
 import grandmaster from './assets/images/grandmaster.png'
 
-/** Highest first. A player has the first rank whose minElo they reach. New players start at 1200. */
-export const RANKS = [
-  { id: 'grandmaster', minElo: 1900, image: grandmaster },
-  { id: 'master', minElo: 1700, image: master },
-  { id: 'platinum', minElo: 1500, image: platinum },
-  { id: 'gold', minElo: 1300, image: gold },
-  { id: 'silver', minElo: 1100, image: silver },
-  { id: 'bronze', minElo: -Infinity, image: bronze },
-] as const
+/** Lowest first. Each tier starts at its own Elo. New players start at 1200. */
+const RANK_TIERS = [
+  { id: 'bronze', image: bronze, tiers: [800, 900, 1000] },
+  { id: 'silver', image: silver, tiers: [1100, 1170, 1240] },
+  { id: 'gold', image: gold, tiers: [1300, 1370, 1440] },
+  { id: 'platinum', image: platinum, tiers: [1500, 1570, 1640] },
+  { id: 'master', image: master, tiers: [1700, 1770, 1840] },
+  { id: 'grandmaster', image: grandmaster, tiers: [1900] },
+]
 
-/** Where the progress bar of the lowest rank starts. */
-const LOWEST_ELO = 800
+const NUMERALS = ['I', 'II', 'III']
 
-export const getRank = (elo: number) => RANKS.find(({ minElo }) => elo >= minElo) ?? RANKS[RANKS.length - 1]
+export type Rank = { id: string; image: string; minElo: number; /** Empty for a rank with one tier. */ tier: string }
 
-/** How far into their rank a player is, from 0 to 1. The highest rank has no next one and is always full. */
+/** Every tier of every rank, lowest first. */
+export const RANKS: Rank[] = RANK_TIERS.flatMap(({ id, image, tiers }) =>
+  tiers.map((minElo, i) => ({ id, image, minElo, tier: tiers.length > 1 ? NUMERALS[i] : '' }))
+)
+
+const getRankIndex = (elo: number) => Math.max(0, RANKS.filter(({ minElo }) => elo >= minElo).length - 1)
+
+export const getRank = (elo: number) => RANKS[getRankIndex(elo)]
+
+/** How far into their tier a player is, from 0 to 1. The highest rank has no next one and is always full. */
 export function getRankProgress(elo: number) {
-  const index = RANKS.indexOf(getRank(elo))
-  const next = index > 0 ? RANKS[index - 1] : null
+  const index = getRankIndex(elo)
+  const { minElo } = RANKS[index]
+  const next = RANKS[index + 1] ?? null
   if (!next) return { next, progress: 1 }
-  const floor = Math.max(RANKS[index].minElo, LOWEST_ELO)
-  return { next, progress: Math.min(1, Math.max(0, (elo - floor) / (next.minElo - floor))) }
+  return { next, progress: Math.max(0, (elo - minElo) / (next.minElo - minElo)) }
 }

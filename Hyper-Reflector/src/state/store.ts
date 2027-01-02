@@ -32,6 +32,11 @@ type SettingsState = {
     winSound: boolean
     setWinSound: (on: boolean) => void
     winSoundPath: string
+    eloSound: boolean
+    /** Silences every sound of the app, and keeps the separate choices for later. */
+    allSoundsMuted: boolean
+    setAllSoundsMuted: (muted: boolean) => void
+    setEloSound: (on: boolean) => void
     setWinSoundPath: (path: string) => void
     notificationsMuted: boolean
     setNotificationsMuted: (on: boolean) => void
@@ -186,6 +191,10 @@ export const useSettingsStore = create<SettingsState>()(
             winSound: true,
             setWinSound: (on) => set({ winSound: on }),
             winSoundPath: '',
+            eloSound: true,
+            allSoundsMuted: false,
+            setAllSoundsMuted: (muted) => set({ allSoundsMuted: muted }),
+            setEloSound: (on) => set({ eloSound: on }),
             setWinSoundPath: (path) => set({ winSoundPath: path }),
             notificationsMuted: false,
             setNotificationsMuted: (on) => set({ notificationsMuted: on }),

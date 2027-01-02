@@ -114,15 +114,15 @@ function loadSavedLobbies(): string[] {
 
 function playChallengeSound(muted: boolean) {
   if (muted) return
-  const { notifChallengeSound, notifChallengeSoundPath } = useSettingsStore.getState()
-  if (!notifChallengeSound || !notifChallengeSoundPath) return
+  const { notifChallengeSound, notifChallengeSoundPath, allSoundsMuted } = useSettingsStore.getState()
+  if (allSoundsMuted || !notifChallengeSound || !notifChallengeSoundPath) return
   invoke('play_sound', { path: notifChallengeSoundPath }).catch(() => {})
 }
 
 function playMentionSound(muted: boolean) {
   if (muted) return
-  const { notifiAtSound, notifAtSoundPath } = useSettingsStore.getState()
-  if (!notifiAtSound || !notifAtSoundPath) return
+  const { notifiAtSound, notifAtSoundPath, allSoundsMuted } = useSettingsStore.getState()
+  if (allSoundsMuted || !notifiAtSound || !notifAtSoundPath) return
   invoke('play_sound', { path: notifAtSoundPath }).catch(() => {})
 }
 
@@ -1204,6 +1204,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       if (saved) {
         activeMatchIdRef.current = matchId
         matchReportRef.current = createMatchReport(matchId, saved.ticket, gameName ?? undefined)
+        eloMatch.start(matchId)
         addSystemMessage(`Saving this match to your history ${saved.replay ? 'and recording a replay' : 'without a replay'}.`)
       }
       const relayPorts = relayed ? await relayTest.start(matchId) : undefined
@@ -1498,8 +1499,8 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
         await clearMatchCommandFile()
         if (!command.toLowerCase().includes('read-tracking-file')) return
 
-        const { winSound, winSoundPath } = useSettingsStore.getState()
-        if (winSound && winSoundPath) {
+        const { winSound, winSoundPath, allSoundsMuted } = useSettingsStore.getState()
+        if (!allSoundsMuted && winSound && winSoundPath) {
           invoke('play_sound', { path: winSoundPath }).catch(() => {})
         }
 

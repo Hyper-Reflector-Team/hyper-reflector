@@ -12,6 +12,8 @@ const PREVIEWS = {
   Loss: play(1438, 1421, 1405),
   'Rank up': play(1274, 1291, 1307),
   'Rank down': play(1512, 1495),
+  'Tier up': play(1426, 1442),
+  'Tier down': play(1375, 1359),
 }
 
 /** Debug lobby buttons that show the Elo pop-up. Nothing is saved. */

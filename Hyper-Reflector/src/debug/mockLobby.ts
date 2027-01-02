@@ -156,7 +156,7 @@ export function startingMessages(lobbyId: string, viewer: V2User | null): V2Mess
       senderUid: 'mock-searching', challengeChallengerId: 'mock-searching', challengeOpponentId: viewer?.uid,
       challengeStatus: 'expired', challengeGameName: 'sfiii3nr1',
     },
-    say('mock-streak', 5, ':gg:'),
+    say('mock-streak', 5, ':bg:'),
     say('mock-same-name', 3, `@${viewer?.userName ?? 'Player'} want to play?`),
   ]
 }

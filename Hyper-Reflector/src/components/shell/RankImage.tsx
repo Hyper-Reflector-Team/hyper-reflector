@@ -1,8 +1,7 @@
 import styled from '@emotion/styled'
-import { RANKS, type getRank } from '../../ranks'
+import { RANKS, type Rank } from '../../ranks'
 
 const WINDOW = 160
-const LOW_TO_HIGH = [...RANKS].reverse()
 
 const Window = styled.div`
   width: ${WINDOW}px;
@@ -25,12 +24,12 @@ const Reel = styled.div`
   @media (prefers-reduced-motion: reduce) { transition: none; }
 `
 
-/** Every rank on one reel, which slides sideways when the rank changes. */
-export function RankImage({ rank }: { rank: ReturnType<typeof getRank> }) {
+/** Every tier on one reel, which slides sideways when the rank changes. */
+export function RankImage({ rank }: { rank: Rank }) {
   return (
     <Window>
-      <Reel style={{ transform: `translateX(${-LOW_TO_HIGH.indexOf(rank) * WINDOW}px)` }}>
-        {LOW_TO_HIGH.map(({ id, image }) => <img key={id} src={image} alt="" />)}
+      <Reel style={{ transform: `translateX(${-RANKS.indexOf(rank) * WINDOW}px)` }}>
+        {RANKS.map(({ minElo, image }) => <img key={minElo} src={image} alt="" />)}
       </Reel>
     </Window>
   )

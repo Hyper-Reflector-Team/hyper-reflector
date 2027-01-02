@@ -5,7 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import styled from "@emotion/styled";
 import { useTheme } from "@emotion/react";
-import { FolderOpen, LogOut, Play, Square } from "lucide-react";
+import { FolderOpen, LogOut, Play, Square, Volume2, VolumeX } from "lucide-react";
 import { logout } from "../utils/firebase";
 import { useSettingsStore } from "../state/store";
 import { RomPathPicker } from "../components/RomPathPicker";
@@ -138,6 +138,16 @@ function SoundSetting({ label, enabled, path, onToggle, onPick, onPlay, onStop }
   );
 }
 
+// Both labels fit, so the button keeps its size.
+const MuteAllButton = styled(Button)`
+  min-width: 108px;
+`;
+
+const SoundList = styled(Stack)`
+  gap: ${({ theme }) => theme.space.md};
+  &[inert] { opacity: 0.45; }
+`;
+
 const ThemeButton = styled(ListButton)`
   padding: ${({ theme }) => theme.space.sm} ${({ theme }) => theme.space.md};
   border: 1px solid ${({ theme, selected }) => (selected ? theme.colors.accent : theme.colors.border)};
@@ -184,6 +194,10 @@ export function SettingsPage({ onLogout }: SettingsPageProps = {}) {
   const winSound = useSettingsStore((s) => s.winSound);
   const setWinSound = useSettingsStore((s) => s.setWinSound);
   const winSoundPath = useSettingsStore((s) => s.winSoundPath);
+  const eloSound = useSettingsStore((s) => s.eloSound);
+  const setEloSound = useSettingsStore((s) => s.setEloSound);
+  const allMuted = useSettingsStore((s) => s.allSoundsMuted);
+  const setAllMuted = useSettingsStore((s) => s.setAllSoundsMuted);
   const setWinSoundPath = useSettingsStore((s) => s.setWinSoundPath);
   const rankQueueGame = useSettingsStore((s) => s.rankQueueGame);
   const setRankQueueGame = useSettingsStore((s) => s.setRankQueueGame);
@@ -379,36 +393,58 @@ export function SettingsPage({ onLogout }: SettingsPageProps = {}) {
         />
       </Section>
 
-      <Section title={t("settingsPage.notifications")}>
-        <SoundSetting
-          label={t("settingsPage.challengeReceived")}
-          enabled={notifChallengeSound}
-          path={notifChallengeSoundPath}
-          onToggle={setNotifChallengeSound}
-          onPick={() => pickSound(setNotifChallengeSoundPath)}
-          onPlay={() => playSound(notifChallengeSoundPath)}
-          onStop={stopSound}
-        />
-        <Divider />
-        <SoundSetting
-          label={t("settingsPage.mentionInChat")}
-          enabled={notifiAtSound}
-          path={notifAtSoundPath}
-          onToggle={setNotifAtSound}
-          onPick={() => pickSound(setNotifAtSoundPath)}
-          onPlay={() => playSound(notifAtSoundPath)}
-          onStop={stopSound}
-        />
-        <Divider />
-        <SoundSetting
-          label={t("settingsPage.matchWin")}
-          enabled={winSound}
-          path={winSoundPath}
-          onToggle={setWinSound}
-          onPick={() => pickSound(setWinSoundPath)}
-          onPlay={() => playSound(winSoundPath)}
-          onStop={stopSound}
-        />
+      <Section
+        title={t("settingsPage.sounds")}
+        accessory={
+          <MuteAllButton
+            type="button"
+            size="sm"
+            aria-pressed={allMuted}
+            onClick={() => {
+              setAllMuted(!allMuted);
+              if (!allMuted) void stopSound();
+            }}
+          >
+            {allMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+            {t(allMuted ? "settingsPage.unmuteAll" : "settingsPage.muteAll")}
+          </MuteAllButton>
+        }
+      >
+        <SoundList inert={allMuted}>
+          <SoundSetting
+            label={t("settingsPage.challengeReceived")}
+            enabled={notifChallengeSound}
+            path={notifChallengeSoundPath}
+            onToggle={setNotifChallengeSound}
+            onPick={() => pickSound(setNotifChallengeSoundPath)}
+            onPlay={() => playSound(notifChallengeSoundPath)}
+            onStop={stopSound}
+          />
+          <Divider />
+          <SoundSetting
+            label={t("settingsPage.mentionInChat")}
+            enabled={notifiAtSound}
+            path={notifAtSoundPath}
+            onToggle={setNotifAtSound}
+            onPick={() => pickSound(setNotifAtSoundPath)}
+            onPlay={() => playSound(notifAtSoundPath)}
+            onStop={stopSound}
+          />
+          <Divider />
+          <SoundSetting
+            label={t("settingsPage.matchWin")}
+            enabled={winSound}
+            path={winSoundPath}
+            onToggle={setWinSound}
+            onPick={() => pickSound(setWinSoundPath)}
+            onPlay={() => playSound(winSoundPath)}
+            onStop={stopSound}
+          />
+          <Divider />
+          <Setting label={t("settingsPage.eloSound")} hint={t("settingsPage.eloSoundHint")}>
+            <Switch label={t("settingsPage.eloSound")} checked={eloSound} onChange={setEloSound} />
+          </Setting>
+        </SoundList>
       </Section>
 
       {onLogout && (
