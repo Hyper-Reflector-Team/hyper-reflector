@@ -402,6 +402,19 @@ function undoForfeits(matches: TournamentMatch[]) {
     return matches
 }
 
+/** Gives a player's places and results to someone else, or to the same player under a new name. */
+export function replacePlayer(matches: TournamentMatch[], uid: string, player: Participant) {
+    const inSlot = (slot: TournamentMatchSlot | null) => (slot && slot.uid === uid ? makeSlot(player) : slot)
+    const inResult = (other: string | null) => (other === uid ? player.uid : other)
+    return matches.map((m) => ({
+        ...m,
+        slot1: inSlot(m.slot1),
+        slot2: inSlot(m.slot2),
+        winnerUid: inResult(m.winnerUid),
+        loserUid: inResult(m.loserUid),
+    }))
+}
+
 /** `out` are the players who were disqualified before. */
 export function disqualifyPlayer(existingMatches: TournamentMatch[], uid: string, out: string[]) {
     if (out.includes(uid) || !isStillIn(existingMatches, uid)) throw new Error('This player is already out')
@@ -566,11 +579,20 @@ function clearResult(matches: TournamentMatch[], match: TournamentMatch) {
     delete match.forfeit
 }
 
+/** Whether someone who came out of this match went on to win by forfeit. */
+function leadsToForfeit(matches: TournamentMatch[], match: TournamentMatch): boolean {
+    return [match.nextMatchId, match.nextLoserMatchId].some((id) => {
+        const next = id && findMatch(matches, id)
+        return !!next && (!!next.forfeit || (next.status === 'bye' && leadsToForfeit(matches, next)))
+    })
+}
+
 export function revertMatch(existingMatches: TournamentMatch[], matchId: string, out: string[] = []) {
     if (existingMatches.some((m) => m.id === matchId && m.forfeit)) {
         throw new Error('This player was disqualified, so bring them back instead')
     }
-    let matches = undoForfeits(existingMatches.map((m) => ({ ...m })))
+    let matches = existingMatches.map((m) => ({ ...m }))
+    if (leadsToForfeit(matches, findMatch(matches, matchId))) matches = undoForfeits(matches)
     const match = findMatch(matches, matchId)
     if (!isPlayed(match)) throw new Error(`Match ${matchId} has not been reported and cannot be reverted`)
 

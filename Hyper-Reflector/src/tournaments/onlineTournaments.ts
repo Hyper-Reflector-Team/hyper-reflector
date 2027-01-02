@@ -20,6 +20,7 @@ function toRequest(action: TournamentAction): { type: string; [field: string]: u
       return { type: 'add-player', ...(isGuest ? { name: userName } : { uid }) }
     }
     case 'addMockPlayers': return { type: 'add-mock-players', count: action.uids.length }
+    case 'linkPlayer': return { type: 'link-player', uid: action.uid, accountUid: action.player.uid }
     default: return { ...action, type: action.type.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`) }
   }
 }

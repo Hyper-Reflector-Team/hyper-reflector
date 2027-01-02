@@ -35,6 +35,7 @@ type PlayerRowProps = {
   showAvatar?: boolean
   country?: string | null
   away?: boolean
+  highlight?: boolean
   /** Makes the name clickable. */
   onOpen?: () => void
   /** Goes right after the name. */
@@ -43,8 +44,8 @@ type PlayerRowProps = {
   children?: ReactNode
 }
 
-export function PlayerRow({ name, tag, avatar, showAvatar, country, away, onOpen, marks, children }: PlayerRowProps) {
-  const label = <Text truncate tone={away ? 'muted' : 'text'}>{name}</Text>
+export function PlayerRow({ name, tag, avatar, showAvatar, country, away, highlight, onOpen, marks, children }: PlayerRowProps) {
+  const label = <Text truncate bold={highlight} tone={highlight ? 'accent' : away ? 'muted' : 'text'}>{name}</Text>
   return (
     <PlayerLine>
       {showAvatar && <Avatar name={name} src={avatar} size={24} />}

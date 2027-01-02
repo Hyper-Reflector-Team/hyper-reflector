@@ -10,8 +10,8 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { GripVertical, X } from 'lucide-react'
 import type { TournamentRegistration } from '../../types'
-import { Badge, IconButton, Input, PlayerRow, Row, Stack, Text } from '../../ui'
-import { useProfileLink } from './ProfileLinks'
+import { IconButton, Input, Stack } from '../../ui'
+import { TournamentPlayerCard, hasRatings } from './TournamentPlayerCard'
 
 export const DragHandle = styled(GripVertical)`
   flex-shrink: 0;
@@ -37,21 +37,20 @@ type SeedRowProps = {
   player: TournamentRegistration
   seed: number
   editable: boolean
+  withRatings: boolean
   onMove: (seed: number) => void
   onRemove: () => void
 }
 
-function SeedRow({ player, seed, editable, onMove, onRemove }: SeedRowProps) {
+function SeedRow({ player, seed, editable, withRatings, onMove, onRemove }: SeedRowProps) {
   const { t } = useTranslation()
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: player.uid,
     disabled: !editable,
   })
-  const openProfile = useProfileLink(player.uid)
-  const hasRating = !player.isMock && !player.isGuest && player.accountElo !== null
 
   return (
-    <li
+    <TournamentPlayerCard
       ref={setNodeRef}
       data-player={player.userName}
       style={{
@@ -61,56 +60,49 @@ function SeedRow({ player, seed, editable, onMove, onRemove }: SeedRowProps) {
         opacity: isDragging ? 0.6 : 1,
         zIndex: isDragging ? 1 : undefined,
       }}
-    >
-      <Row>
-        {editable ? (
-          <>
-            <DragHandle
-              size={16}
-              {...attributes}
-              {...listeners}
-              aria-label={t('tournamentPage.dragPlayer', { name: player.userName })}
-            />
-            <SeedInput
-              key={seed}
-              type="number"
-              min={1}
-              defaultValue={seed}
-              aria-label={t('tournamentPage.seedOf', { name: player.userName })}
-              onFocus={(e) => e.target.select()}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') e.currentTarget.value = String(seed)
-                if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur()
-              }}
-              onBlur={(e) => {
-                const wanted = parseInt(e.target.value, 10)
-                e.target.value = String(seed)
-                if (wanted && wanted !== seed) onMove(wanted)
-              }}
-            />
-          </>
-        ) : (
-          <Text tone="muted" style={{ width: '3ch', textAlign: 'right' }}>{seed}</Text>
-        )}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <PlayerRow name={player.userName} country={player.countryCode} onOpen={openProfile}>
-            {player.isMock && <Badge>{t('tournamentPage.mockLabel')}</Badge>}
-            {hasRating && <Text size="sm" tone="muted">{player.accountElo}</Text>}
-            {editable && (
-              <IconButton
-                type="button"
-                size="sm"
-                variant="ghost"
-                  aria-label={t('tournamentPage.removePlayer', { name: player.userName })}
-                onClick={onRemove}
-              >
-                <X size={13} />
-              </IconButton>
-            )}
-          </PlayerRow>
-        </div>
-      </Row>
-    </li>
+      player={player}
+      withRatings={withRatings}
+      showCode
+      place={editable ? undefined : seed}
+      start={editable && (
+        <>
+          <DragHandle
+            size={16}
+            {...attributes}
+            {...listeners}
+            aria-label={t('tournamentPage.dragPlayer', { name: player.userName })}
+          />
+          <SeedInput
+            key={seed}
+            type="number"
+            min={1}
+            defaultValue={seed}
+            aria-label={t('tournamentPage.seedOf', { name: player.userName })}
+            onFocus={(e) => e.target.select()}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') e.currentTarget.value = String(seed)
+              if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur()
+            }}
+            onBlur={(e) => {
+              const wanted = parseInt(e.target.value, 10)
+              e.target.value = String(seed)
+              if (wanted && wanted !== seed) onMove(wanted)
+            }}
+          />
+        </>
+      )}
+      end={editable && (
+        <IconButton
+          type="button"
+          size="sm"
+          variant="ghost"
+          aria-label={t('tournamentPage.removePlayer', { name: player.userName })}
+          onClick={onRemove}
+        >
+          <X size={13} />
+        </IconButton>
+      )}
+    />
   )
 }
 
@@ -128,6 +120,7 @@ export function SeedList({ players, editable, onReorder, onRemove }: SeedListPro
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
+  const withRatings = hasRatings(players)
   const uids = players.map((p) => p.uid)
 
   const move = (from: number, to: number) =>
@@ -145,13 +138,14 @@ export function SeedList({ players, editable, onReorder, onRemove }: SeedListPro
       onDragEnd={handleDragEnd}
     >
       <SortableContext items={uids} strategy={verticalListSortingStrategy}>
-        <Stack as="ol" gap="none">
+        <Stack as="ol" gap="xs">
           {players.map((player, i) => (
             <SeedRow
               key={player.uid}
               player={player}
               seed={i + 1}
               editable={editable}
+              withRatings={withRatings}
               onMove={(seed) => move(i, seed - 1)}
               onRemove={() => onRemove(player.uid)}
             />

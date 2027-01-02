@@ -7,21 +7,21 @@ import {
 } from '@dnd-kit/core'
 import { getBestOf, getPlacements, isStillIn } from '../../tournaments/bracketEngine'
 import { findCurrentMatch, getPools } from '../../tournaments/pools'
-import type { MatchScore } from '../../types'
+import { getDisqualified, type TournamentAction } from '../../tournaments/tournamentRules'
 import { Button, ErrorText, Panel, Row, Stack, Text } from '../../ui'
 import { BracketCanvas, type BracketTarget } from './BracketCanvas'
+import { DisqualifyButton } from './DisqualifyButton'
 import { FindPlayer } from './FindPlayer'
 import { includesPlayer, type BracketInfo } from './MatchCell'
-import { PlacementsButton } from './PlacementsButton'
 import { PopOutButton } from './PopOutButton'
 import { PoolsOverview } from './PoolsOverview'
-import { PlayerLink } from './ProfileLinks'
+import { useMatchRequest } from './PlayerLinks'
 import { ScoreDialog } from './ScoreDialog'
 import { StageTabs, type Stage } from './StageTabs'
-import { StandingsTable } from './StandingsTable'
+import { TournamentMenu } from './TournamentMenu'
 
-type BracketViewProps = Omit<BracketInfo, 'seeds' | 'movable' | 'draggedUid' | 'onEnterResult'> & {
-  onReportWinner: (matchId: string, winnerUid: string, score: MatchScore | null) => void
+type BracketViewProps = Pick<BracketInfo, 'tournament' | 'matches' | 'registrations' | 'isOrganizer' | 'currentUid'> & {
+  onAct: (action: TournamentAction) => void
   /** Something that went wrong, shown where it can be seen in full view. */
   problem: string | null
   /** Takes all the space there is, in a window of its own. */
@@ -42,15 +42,17 @@ const DragPreview = styled(Panel)`
 
 export function BracketView(props: BracketViewProps) {
   const { t } = useTranslation()
-  const { tournament, matches, registrations, isOrganizer, currentUid, problem, fill, onPopOut, onAssignSlot, onReportWinner } = props
+  const { tournament, matches, registrations, isOrganizer, currentUid, problem, fill, onPopOut, onAct } = props
   const [draggedUid, setDraggedUid] = useState<string | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
+  const hasStarted = tournament.status !== 'registration_open' && tournament.status !== 'seeding'
   const isFinished = tournament.status === 'completed' || tournament.status === 'cancelled'
   const inBracket = new Set(matches.flatMap((m) => [m.slot1?.uid, m.slot2?.uid]).filter((uid) => !!uid))
   const movable = isOrganizer && !isFinished
-    ? registrations.filter(({ uid }) => isStillIn(matches, uid) || !inBracket.has(uid))
+    ? registrations.filter(({ uid, isDisqualified }) => !isDisqualified && (isStillIn(matches, uid) || !inBracket.has(uid)))
     : []
+  const out = useMemo(() => getDisqualified(registrations), [registrations])
   const seeds = new Map(registrations.map((r, i) => [r.uid, i + 1] as const).filter(([uid]) => inBracket.has(uid)))
 
   const [result, setResult] = useState<{ matchId: string; winnerUid: string } | null>(null)
@@ -59,13 +61,16 @@ export function BracketView(props: BracketViewProps) {
     ? matches.find((m) => m.id === result.matchId && m.status === 'ready' && includesPlayer(m, result.winnerUid))
     : undefined
   const info: BracketInfo = {
-    ...props, movable, seeds, draggedUid, onEnterResult: (matchId, winnerUid) => setResult({ matchId, winnerUid }),
+    tournament, matches, registrations, isOrganizer, currentUid, movable, seeds, draggedUid, out,
+    onEnterResult: (matchId, winnerUid) => setResult({ matchId, winnerUid }),
+    onAssignSlot: (matchId, slotNum, uid) => onAct({ type: 'assignSlot', matchId, slotNum, uid }),
+    onRevertMatch: (matchId) => onAct({ type: 'revertMatch', matchId }),
   }
 
   const nameOf = (uid: string) => registrations.find((r) => r.uid === uid)?.userName ?? ''
   const champions =
     tournament.status === 'completed'
-      ? getPlacements(matches).filter((p) => p.placement === 1).map((p) => p.uid)
+      ? getPlacements(matches, out).filter((p) => p.placement === 1).flatMap((p) => registrations.find((r) => r.uid === p.uid) ?? [])
       : []
 
   const myMatch = tournament.status === 'in_progress'
@@ -92,6 +97,7 @@ export function BracketView(props: BracketViewProps) {
     setPickedStage(matches.find((m) => m.id === next.matchId)?.pool ?? 'finals')
     setTarget(next)
   }
+  useMatchRequest((matchId) => showMatch({ matchId }))
 
   const poolTitle = (index: number) => t('tournamentPage.poolNamed', { name: pools[index]?.name })
   const title =
@@ -126,7 +132,7 @@ export function BracketView(props: BracketViewProps) {
     endDrag()
     const place = over?.data.current
     // The player's own card is gone after changing tabs, so what it said about them may be too.
-    if (place?.matchId && draggedUid && over!.id !== active.id) onAssignSlot(place.matchId, place.slotNum, draggedUid)
+    if (place?.matchId && draggedUid && over!.id !== active.id) info.onAssignSlot(place.matchId, place.slotNum, draggedUid)
   }
 
   return (
@@ -143,21 +149,26 @@ export function BracketView(props: BracketViewProps) {
       onDragEnd={handleDragEnd}
     >
       <Stack gap={fill ? 'none' : 'md'} style={fill ? { height: '100%' } : undefined}>
-        {champions.length > 0 && (
-          <Panel>
-            <Row pad="lg" wrap justify="space-between">
-              <Row wrap>
-                <Text tone="muted">{t(champions.length > 1 ? 'tournamentPage.sharedFirst' : 'tournamentPage.champion')}</Text>
-                {champions.map((uid) => <PlayerLink key={uid} uid={uid} name={nameOf(uid)} size="lg" bold tone="accent" />)}
-              </Row>
-              <PlacementsButton matches={matches} />
-            </Row>
-          </Panel>
-        )}
-        {tournament.format === 'round-robin' && (
-          <div style={fill ? { maxHeight: '45%', overflowY: 'auto', flexShrink: 0 } : undefined}>
-            <StandingsTable title={t('tournamentPage.standings')} matches={matches} />
-          </div>
+        {hasStarted && (
+          <TournamentMenu
+            matches={matches}
+            pools={pools}
+            registrations={registrations}
+            out={out}
+            currentUid={currentUid}
+            champions={champions}
+            // Beside the bracket the page has its own.
+            actions={fill && isOrganizer && tournament.status !== 'cancelled' && (
+              <DisqualifyButton
+                registrations={registrations}
+                matches={matches}
+                isOver={tournament.status === 'completed'}
+                problem={problem}
+                onAct={onAct}
+              />
+            )}
+            onShowMatch={(matchId) => showMatch({ matchId })}
+          />
         )}
         {stage === 'overview' ? (
           <PoolsOverview
@@ -171,7 +182,6 @@ export function BracketView(props: BracketViewProps) {
                   const match = findCurrentMatch(matches, uid)
                   if (match) showMatch({ matchId: match.id, uid: uid! })
                 }} />
-                {tournament.status !== 'completed' && <PlacementsButton size="sm" matches={matches} />}
                 {onPopOut && <PopOutButton onClick={onPopOut} />}
               </>
             }
@@ -213,7 +223,11 @@ export function BracketView(props: BracketViewProps) {
           winnerUid={result.winnerUid}
           onSave={(winnerUid, score) => {
             setResult(null)
-            onReportWinner(resultMatch.id, winnerUid, score)
+            onAct({ type: 'reportMatch', matchId: resultMatch.id, winnerUid, score })
+          }}
+          onDisqualify={(uid) => {
+            setResult(null)
+            onAct({ type: 'disqualify', uid })
           }}
           onClose={() => setResult(null)}
         />

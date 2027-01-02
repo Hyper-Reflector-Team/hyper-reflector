@@ -1,29 +1,38 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import type { TournamentSource } from '../../tournaments/tournamentSource'
 import type { Tournament } from '../../types'
-import { Button, EmptyText, ErrorText, Page, Panel, Row, Spinner, Stack, Text } from '../../ui'
+import { Button, EmptyText, ErrorText, IconButton, Notice, Page, Panel, Row, Spinner, Stack, Text } from '../../ui'
 import { LoadMoreButton } from '../ListActions'
 import { TournamentCard } from './TournamentCard'
 import { TournamentDialog } from './TournamentDialog'
+
+export type DeletedTournament = { id: string; name: string }
 
 type TournamentListProps = {
   source: TournamentSource
   tabs?: ReactNode
   onSelect: (id: string) => void
+  /** The one that was just deleted. It is left out of the list. */
+  deleted: DeletedTournament | null
+  onDismissDeleted: () => void
   /** Called instead of opening the form when the visitor has to sign in first. */
   onNeedSignIn?: () => void
 }
 
-export function TournamentList({ source, tabs, onSelect, onNeedSignIn }: TournamentListProps) {
+export function TournamentList({ source, tabs, onSelect, deleted, onDismissDeleted, onNeedSignIn }: TournamentListProps) {
   const { t } = useTranslation()
-  const [tournaments, setTournaments] = useState<Tournament[]>([])
+  const [loaded, setTournaments] = useState<Tournament[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const latestLoad = useRef(0)
+  const [deletedId, setDeletedId] = useState(deleted?.id)
+  // Stays out of the list after the notice is gone.
+  if (deleted && deleted.id !== deletedId) setDeletedId(deleted.id)
+  const tournaments = loaded.filter((tournament) => tournament.id !== deletedId)
 
   const load = async (from: string | null) => {
     const id = ++latestLoad.current
@@ -58,6 +67,25 @@ export function TournamentList({ source, tabs, onSelect, onNeedSignIn }: Tournam
         </Row>
       }
     >
+      {deleted && (
+        <Notice
+          tone="good"
+          action={
+            <IconButton
+              type="button"
+              size="sm"
+              variant="ghost"
+              title={t('tournamentPage.dismiss')}
+              aria-label={t('tournamentPage.dismiss')}
+              onClick={onDismissDeleted}
+            >
+              <X size={14} />
+            </IconButton>
+          }
+        >
+          {t('tournamentPage.tournamentDeleted', { name: deleted.name })}
+        </Notice>
+      )}
       {source.isLocal && tournaments.length > 0 && (
         <Panel>
           <Row pad="md"><Text size="sm" tone="muted">{t('tournamentPage.localHint')}</Text></Row>

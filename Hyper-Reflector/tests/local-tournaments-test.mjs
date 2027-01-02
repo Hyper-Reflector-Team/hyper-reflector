@@ -244,6 +244,7 @@ test('brackets match the backend', { skip: !existsSync(backendEngine) && 'backen
       const match = random(matches)
       const action = random(['report', 'report', 'report', 'assign', 'assign', 'revert', 'disqualify', 'bringBack'])
       const { uid } = random(action === 'bringBack' && out.length ? out.map(uid => ({ uid })) : players)
+      if (Math.random() < 0.05) matches = both('replacePlayer', matches, uid, { uid, userName: 'New name' })
       const result =
         action === 'report' ? report(matches, match, random([match.slot1, match.slot2])?.uid)
         : action === 'assign' ? both('assignSlot', matches, match.id, random([1, 2]), random([...players, null]), Math.random() < 0.8, out)
@@ -273,33 +274,20 @@ test('rounds are named from the final backwards', async () => {
   assert.equal(roundNameKey('losers', 4, 4, true, true), 'tournamentPage.losers.finals')
 })
 
-test('every player gets a place, and a place never changes once it is taken', async () => {
-  const { getPlacementRows } = await load('placements.ts')
+test('the final standings share places like a tournament does', async () => {
+  const { getStandingRows } = await load('standings.ts')
   const { generateBracket, advanceMatch } = await load('bracketEngine.ts')
-  const places = rows => rows.map(r => r.place)
-  const make = (count, format) =>
-    generateBracket(Array.from({ length: count }, (_, i) => ({ uid: `p${i}`, userName: `P${i}` })), format, count > 14 ? 8 : null).matches
-  assert.deepEqual(places(getPlacementRows(make(8, 'double-elim'))), [1, 2, 3, 4, 5, 5, 7, 7])
-  assert.deepEqual(places(getPlacementRows(make(8, 'single-elim'))), [1, 2, 3, 3, 5, 5, 5, 5])
-
-  for (const format of ['single-elim', 'double-elim']) {
-    for (let count = format === 'single-elim' ? 2 : 3; count <= 20; count++) {
-      for (const pick of [() => 0, () => 1, i => i % 2]) {
-        let matches = make(count, format)
-        let taken = new Map()
-        for (let i = 0; ; i++) {
-          const rows = getPlacementRows(matches)
-          assert.equal(rows.length, count, `${format} ${count}`)
-          const now = new Map(rows.filter(r => r.player).map(r => [r.player.uid, r.place]))
-          for (const [uid, place] of taken) assert.equal(now.get(uid), place, `${format} ${count} ${uid}`)
-          taken = now
-          const ready = matches.filter(m => m.status === 'ready')
-          if (!ready.length) break
-          const match = ready[i % ready.length]
-          matches = advanceMatch(matches, match.id, [match.slot1, match.slot2][pick(i)].uid).matches
-        }
-        assert.equal(taken.size, count)
+  for (const [format, count, expected] of [
+    ['double-elim', 8, [1, 2, 3, 4, 5, 5, 7, 7]],
+    ['single-elim', 8, [1, 2, 3, 3, 5, 5, 5, 5]],
+    ['single-elim', 5, [1, 2, 3, 3, 5]],
+  ]) {
+    for (const pick of ['slot1', 'slot2']) {
+      let { matches } = generateBracket(Array.from({ length: count }, (_, i) => ({ uid: `p${i}`, userName: `P${i}` })), format)
+      for (let next; (next = matches.find(m => m.status === 'ready')); ) {
+        matches = advanceMatch(matches, next.id, next[pick].uid).matches
       }
+      assert.deepEqual(getStandingRows(matches, []).map(r => r.rank), expected)
     }
   }
 })
@@ -326,6 +314,98 @@ test('pools show who is in them, how far they are and who goes on', async () => 
   for (const part of [pool.matches, finals]) {
     const { links } = layoutBracket(part)
     assert(links.length > 0 && links.every(l => part.some(m => m.id === l.to)))
+  }
+})
+
+test('renaming changes the name everywhere in the tournament', async () => {
+  const { source, id } = await setUp(3)
+  const uidOf = async name => (await ok(source.view(id))).registrations.find(r => r.userName === name)?.uid
+  const uid = await uidOf('P2')
+  const rename = userName => source.send(id, { type: 'renamePlayer', uid, userName })
+  await fails(rename(' '), /Enter a player name/)
+  await fails(rename('p3'), /already in this tournament/)
+  await ok(rename('p2'))
+  await ok(source.start(id))
+  await ok(rename('New'))
+  const { registrations, matches } = await ok(source.view(id))
+  assert.equal(registrations.filter(r => r.userName === 'New').length, 1)
+  assert.ok(matches.some(m => m.slot1?.uid === uid || m.slot2?.uid === uid))
+  for (const slot of matches.flatMap(m => [m.slot1, m.slot2])) assert.equal(slot?.uid === uid, slot?.userName === 'New')
+})
+
+test('an account takes over a player everywhere, and nothing of the old one is left', async () => {
+  const { getStandingRows } = await load('standings.ts')
+  for (const format of ['single-elim', 'double-elim', 'round-robin']) {
+    const { source, storage, id } = await setUp(5, format)
+    await ok(source.start(id))
+    const first = (await matchesOf(source, id)).find(m => m.status === 'ready')
+    await ok(source.reportMatch(id, first.id, first.slot1.uid))
+    const before = await ok(source.view(id))
+    const { uid, userName } = first.slot1
+    const link = (from, player) => source.send(id, { type: 'linkPlayer', uid: from, player })
+    await fails(link(uid, { uid: first.slot2.uid, userName: 'X' }), /already in this tournament/)
+    await ok(link(uid, { uid: 'kuro', userName: 'Kuro', countryCode: 'JP', tag: '4821' }))
+    const after = await ok(source.view(id))
+    assert.ok(!JSON.stringify([after.registrations, after.matches]).includes(uid))
+    assert.ok(!JSON.stringify([after.registrations, after.matches]).includes(`"${userName}"`))
+    const rows = view => getStandingRows(view.matches, []).map(({ uid, userName, ...row }) => row)
+    const renamed = JSON.parse(JSON.stringify(rows(before)).replaceAll(`"${userName}"`, '"Kuro"'))
+    assert.deepEqual(rows(after), renamed)
+    const linked = after.registrations.find(r => r.uid === 'kuro')
+    assert.deepEqual([linked.tag, linked.isGuest], ['4821', undefined])
+    await fails(source.send(id, { type: 'unlinkPlayer', uid: 'kuro', userName: first.slot2.userName, newUid: 'guest-1' }), /already in/)
+    await ok(source.send(id, { type: 'unlinkPlayer', uid: 'kuro', userName, newUid: uid }))
+    assert.deepEqual((await ok(source.view(id))).matches, before.matches)
+    await playOut(storage, id, m => m.slot1.uid)
+  }
+})
+
+test('standings put players still in first, and show who beat whom', async () => {
+  const { getStandingRows } = await load('standings.ts')
+  const { getPools } = await load('pools.ts')
+  const { generateBracket, advanceMatch, disqualifyPlayer } = await load('bracketEngine.ts')
+  const players = count => Array.from({ length: count }, (_, i) => ({ uid: `p${i}`, userName: `P${i}` }))
+  const brief = rows => rows.map(r => [r.uid, r.rank, r.where])
+
+  let { matches } = generateBracket(players(4), 'double-elim')
+  assert.deepEqual(brief(getStandingRows(matches, [])).map(r => r[1]), [1, 1, 1, 1])
+  const out = []
+  const report = (id, winner, score) => { matches = advanceMatch(matches, id, winner, score, out).matches }
+  report('w-r1-m1', 'p0', [3, 1])
+  report('w-r1-m2', 'p1', [3, 2])
+  report('w-r2-m1', 'p1', [0, 3])
+  report('l-r1-m1', 'p3', null)
+  let rows = getStandingRows(matches, [])
+  assert.deepEqual(brief(rows), [['p1', 1, 'grandFinals'], ['p0', 2, 'losersSide'], ['p3', 3, 'losersSide'], ['p2', 4, 'out']])
+  assert.deepEqual(rows[1].results.map(r => [r.opponent, r.won, r.score]), [['P3', true, [3, 1]], ['P1', false, [0, 3]]])
+  matches = disqualifyPlayer(matches, 'p1', out).matches
+  out.push('p1')
+  rows = getStandingRows(matches, ['p1'])
+  assert.deepEqual(brief(rows).at(-1), ['p1', null, 'disqualified'])
+  report('l-r2-m1', 'p0', null)
+  assert.deepEqual(brief(getStandingRows(matches, ['p1'])), [['p0', 1, 'champion'], ['p3', 2, 'out'], ['p2', 3, 'out'], ['p1', null, 'disqualified']])
+
+  for (const [format, count, size] of [['single-elim', 20, 8], ['double-elim', 20, 8], ['double-elim', 9, null], ['round-robin', 6, null]]) {
+    let { matches } = generateBracket(players(count), format, size)
+    for (;;) {
+      const rows = getStandingRows(matches, [])
+      assert.equal(rows.length, count)
+      const isPlaying = r => !['out', 'disqualified'].includes(r.where)
+      assert.ok(rows.every((r, i) => i === 0 || isPlaying(rows[i - 1]) || !isPlaying(r)))
+      assert.equal(rows.reduce((sum, r) => sum + r.results.length, 0), matches.filter(m => m.status === 'reported').length * 2)
+      for (const r of rows) assert.equal(r.results.filter(x => x.won).length, r.wins)
+      for (const pool of getPools(matches)) {
+        const own = getStandingRows(matches, [], pool)
+        assert.equal(own.length, pool.players.length)
+        const advanced = pool.advanced.filter(Boolean).length
+        assert.ok(own.slice(0, advanced).every(r => r.where === 'advanced'))
+      }
+      const ready = matches.filter(m => m.status === 'ready')
+      if (!ready.length) break
+      const match = ready[Math.floor(Math.random() * ready.length)]
+      matches = advanceMatch(matches, match.id, [match.slot1, match.slot2][Math.floor(Math.random() * 2)].uid).matches
+    }
+    assert.equal(getStandingRows(matches, [])[0].where, 'champion')
   }
 })
 

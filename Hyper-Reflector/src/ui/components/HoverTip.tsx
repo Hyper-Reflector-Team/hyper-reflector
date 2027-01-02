@@ -11,7 +11,9 @@ const Anchor = styled('span', ownProps('wrapsText'))<{ wrapsText?: boolean }>`
 
 const Tip = styled.span`
   position: fixed;
-  z-index: 100;
+  inset: auto;
+  margin: 0;
+  overflow: visible;
   padding: 2px 8px;
   pointer-events: none;
   white-space: nowrap;
@@ -22,9 +24,14 @@ const Tip = styled.span`
   font-size: ${({ theme }) => theme.font.size.xs};
 `
 
-function keepOnScreen(tip: HTMLElement | null) {
-  const overflow = tip ? tip.getBoundingClientRect().right - window.innerWidth + 8 : 0
-  if (tip && overflow > 0) tip.style.marginLeft = `${-overflow}px`
+/** On top of everything, so it is never cut off or moved along with a canvas it is in. */
+function showTip(tip: HTMLElement | null) {
+  if (!tip) return
+  // Emotion does not pass popover on as a prop.
+  tip.popover = 'manual'
+  tip.showPopover()
+  const overflow = tip.getBoundingClientRect().right - window.innerWidth + 8
+  if (overflow > 0) tip.style.marginLeft = `${-overflow}px`
 }
 
 type HoverTipProps = {
@@ -50,7 +57,7 @@ export function HoverTip({ label, align = 'start', wrapsText, children }: HoverT
       {children}
       {rect && (
         <Tip
-          ref={keepOnScreen}
+          ref={showTip}
           style={{
             top: rect.top - 4,
             left: align === 'start' ? rect.left : rect.right,

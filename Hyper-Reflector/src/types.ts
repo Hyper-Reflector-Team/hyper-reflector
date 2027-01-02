@@ -76,6 +76,8 @@ export type Tournament = {
   id: string
   name: string
   description: string
+  /** Two letters, such as JP. */
+  country?: string | null
   gameName: string | null
   format: TournamentFormat
   organizerUid: string
@@ -107,6 +109,10 @@ export type TournamentRegistration = {
   isMock?: boolean
   /** Added by name, without an account. */
   isGuest?: boolean
+  /** Tells players with the same name apart. Only accounts have one. */
+  tag?: string
+  userProfilePic?: string
+  userTitle?: UserTitleData
   isDisqualified?: boolean
   registeredAt?: number | null
 }

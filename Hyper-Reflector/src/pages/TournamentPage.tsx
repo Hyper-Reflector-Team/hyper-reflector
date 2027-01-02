@@ -1,6 +1,7 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { TournamentDetail } from "../components/tournament/TournamentDetail";
-import { TournamentList } from "../components/tournament/TournamentList";
+import { TournamentList, type DeletedTournament } from "../components/tournament/TournamentList";
 import { onlineTournaments } from "../external-api/tournaments";
 import { useTournamentSocket, type TournamentSocketTransport } from "../hooks/useTournamentSocket";
 import { openBracketWindow } from "../tournaments/bracketWindow";
@@ -27,6 +28,7 @@ type TournamentPageProps = {
 export function TournamentPage({ view, onChangeView, onOpenProfile, currentUser, liveUpdates }: TournamentPageProps) {
   const { t } = useTranslation();
   const { tab, tournamentId: selectedId } = view;
+  const [deleted, setDeleted] = useState<DeletedTournament | null>(null);
   const setSelectedId = (tournamentId: string | null) => onChangeView({ tab, tournamentId });
   const source = tab === "online" ? onlineTournaments : currentUser ? localWithSearch : localTournaments;
   const refreshSignal = useTournamentSocket(source.isLocal ? null : selectedId, liveUpdates);
@@ -40,6 +42,7 @@ export function TournamentPage({ view, onChangeView, onOpenProfile, currentUser,
         currentName={currentUser?.userName}
         refreshSignal={refreshSignal}
         onBack={() => setSelectedId(null)}
+        onDeleted={setDeleted}
         onOpenProfile={onOpenProfile}
         onPopOut={(name) => openBracketWindow(source, selectedId, name)}
       />
@@ -50,13 +53,21 @@ export function TournamentPage({ view, onChangeView, onOpenProfile, currentUser,
     <TournamentList
       key={tab}
       source={source}
-      onSelect={setSelectedId}
+      onSelect={(id) => {
+        setDeleted(null);
+        setSelectedId(id);
+      }}
+      deleted={deleted}
+      onDismissDeleted={() => setDeleted(null)}
       tabs={
         liveUpdates && (
           <Tabs
             label={t("tournamentPage.title")}
             active={tab}
-            onChange={(tab) => onChangeView({ tab, tournamentId: null })}
+            onChange={(tab) => {
+              setDeleted(null);
+              onChangeView({ tab, tournamentId: null });
+            }}
             items={[
               { id: "online", label: t("tournamentPage.tabOnline") },
               { id: "local", label: t("tournamentPage.tabLocal") },

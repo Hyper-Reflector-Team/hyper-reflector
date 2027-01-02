@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEFAULT_GAME_ROM } from '../../games'
 import type { Tournament, TournamentFormat } from '../../types'
-import { Button, ErrorText, Field, Grid, Input, Modal, Row, Select, Spinner, Stack, TextArea } from '../../ui'
+import { Button, ErrorText, Field, FieldGroup, Grid, Input, Modal, Row, Select, Spinner, Stack, TextArea } from '../../ui'
 import { detectBrowserTimezone, utcInstantToZonedInputs, zonedTimeToUtcIso } from '../../utils/timezone'
 import { BEST_OF, MAX_PLAYERS, POOL_SIZES } from '../../tournaments/bracketEngine'
 import { MAX_STREAMS, cleanStreamLink } from '../../tournaments/streamLinks'
 import type { NewTournament } from '../../tournaments/tournamentSource'
+import { CountryPicker } from '../CountryPicker'
 import { GameSelect } from '../GameSelect'
 import { FORMATS, FORMAT_LABELS, bestOfLabel, describePools } from './formats'
 import { StartPicker } from './StartPicker'
@@ -30,6 +31,7 @@ export function TournamentDialog({ tournament, registrationCount = 0, formatLock
     return {
       name: tournament?.name ?? '',
       description: tournament?.description ?? '',
+      country: tournament?.country ?? null,
       gameName: tournament?.gameName ?? DEFAULT_GAME_ROM,
       format: tournament?.format ?? ('single-elim' as TournamentFormat),
       maxParticipants: tournament?.maxParticipants != null ? String(tournament.maxParticipants) : '',
@@ -90,6 +92,7 @@ export function TournamentDialog({ tournament, registrationCount = 0, formatLock
     const result = await onSubmit({
       name,
       description: form.description.trim(),
+      country: form.country,
       gameName: form.gameName,
       format: form.format,
       maxParticipants,
@@ -137,6 +140,15 @@ export function TournamentDialog({ tournament, registrationCount = 0, formatLock
         <Field label={t('tournamentPage.descriptionOptional')}>
           <Input value={form.description} maxLength={200} onChange={(e) => update({ description: e.target.value })} />
         </Field>
+        <FieldGroup label={t('tournamentPage.countryOptional')}>
+          <CountryPicker
+            block
+            value={form.country}
+            placeholder={t('tournamentPage.searchCountry')}
+            onChange={(country) => update({ country })}
+            onClear={() => update({ country: null })}
+          />
+        </FieldGroup>
         <Grid columns="1fr 1fr">
           <GameSelect
             label={t('tournamentPage.game')}

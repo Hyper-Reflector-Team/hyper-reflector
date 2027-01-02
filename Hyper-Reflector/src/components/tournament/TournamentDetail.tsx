@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Link, Pencil, RefreshCcw, Shuffle, Trash2 } from 'lucide-react'
 import { getGameName } from '../../games'
@@ -8,51 +8,21 @@ import { detectBrowserTimezone, formatInZone, formatViewerLocal } from '../../ut
 import {
   Badge, Button, Centered, ErrorText, IconButton, Input, Page, Panel, Row, Section, Spinner, Stack, Text,
 } from '../../ui'
+import { CountryText } from '../CountryText'
 import { AddPlayerBox } from './AddPlayerBox'
 import { BracketView } from './BracketView'
 import { getPoolCount } from '../../tournaments/bracketEngine'
+import { ConfirmButton } from './ConfirmButton'
+import { DisqualifyButton } from './DisqualifyButton'
 import { FORMAT_LABELS, matchLength } from './formats'
 import { PlayerCount } from './PlayerCount'
-import { ProfileLinks } from './ProfileLinks'
+import { PlayerCards } from './PlayerCards'
 import { SeedList } from './SeedList'
 import { StreamPanel } from './StreamPanel'
 import { STATUS } from './TournamentCard'
 import { TournamentDialog } from './TournamentDialog'
+import type { DeletedTournament } from './TournamentList'
 import { useTournamentEditor } from './useTournamentEditor'
-
-/** Asks for a second click before doing something that cannot be undone. */
-function ConfirmButton({ label, confirmLabel, onConfirm }: {
-  label: React.ReactNode
-  confirmLabel: React.ReactNode
-  onConfirm: () => void
-}) {
-  const [asked, setAsked] = useState(false)
-  return (
-    <Button
-      type="button"
-      variant={asked ? 'danger' : 'secondary'}
-      onBlur={() => setAsked(false)}
-      onClick={(e) => {
-        // A double click is not an answer.
-        if (asked && e.detail > 1) return
-        setAsked(!asked)
-        if (asked) onConfirm()
-      }}
-    >
-      {/* Both take up space, so the button keeps its width. */}
-      <span style={{ display: 'grid', justifyItems: 'center' }}>
-        {[label, confirmLabel].map((text, i) => (
-          <span
-            key={i}
-            style={{ gridArea: '1 / 1', display: 'inline-flex', alignItems: 'center', gap: 8, visibility: asked === (i === 1) ? 'visible' : 'hidden' }}
-          >
-            {text}
-          </span>
-        ))}
-      </span>
-    </Button>
-  )
-}
 
 function shuffled<T>(items: T[]) {
   const result = [...items]
@@ -71,6 +41,8 @@ type TournamentDetailProps = {
   /** The tournament is loaded again whenever this is different. */
   refreshSignal?: unknown
   onBack: () => void
+  /** Runs after going back. */
+  onDeleted: (tournament: DeletedTournament) => void
   /** Leave out where profiles cannot be shown. */
   onOpenProfile?: (uid: string) => void
   /** Opens the bracket in a window of its own. */
@@ -80,7 +52,7 @@ type TournamentDetailProps = {
 }
 
 export function TournamentDetail({
-  tournamentId, source, currentUid, currentName, refreshSignal, onBack, onOpenProfile, onPopOut, onNeedSignIn,
+  tournamentId, source, currentUid, currentName, refreshSignal, onBack, onDeleted, onOpenProfile, onPopOut, onNeedSignIn,
 }: TournamentDetailProps) {
   const { t } = useTranslation()
   const { view, saving, failed, deleted, error, editor } = useTournamentEditor(source, tournamentId, refreshSignal)
@@ -88,6 +60,14 @@ export function TournamentDetail({
   const [editOpen, setEditOpen] = useState(false)
   const [mockCount, setMockCount] = useState('4')
   const [linkCopied, setLinkCopied] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const isShown = useRef(true)
+  useEffect(() => {
+    isShown.current = true
+    return () => {
+      isShown.current = false
+    }
+  }, [])
 
   const act = (action: TournamentAction) => {
     setProblem(null)
@@ -127,6 +107,27 @@ export function TournamentDetail({
 
   const shownProblem = problem ?? error ?? (failed ? t('tournamentPage.refreshFailed') : null)
 
+  const disqualify = (status === 'in_progress' || status === 'paused' || (status === 'completed' && registrations.some((r) => r.isDisqualified))) && (
+    <DisqualifyButton
+      registrations={registrations}
+      matches={matches}
+      isOver={status === 'completed'}
+      problem={shownProblem}
+      onAct={act}
+    />
+  )
+
+  const deleteTournament = async () => {
+    setProblem(null)
+    setDeleting(true)
+    const res = await source.remove!(tournamentId)
+    setDeleting(false)
+    if (res.error && !res.notFound) return setProblem(res.error)
+    // They may have gone somewhere else by now.
+    if (isShown.current) onBack()
+    onDeleted({ id: tournamentId, name: tournament.name })
+  }
+
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(source.getWebUrl!(tournamentId))
@@ -138,7 +139,7 @@ export function TournamentDetail({
   }
 
   return (
-    <ProfileLinks registrations={registrations} onOpenProfile={onOpenProfile}>
+    <PlayerCards view={view} isOrganizer={isOrganizer} problem={shownProblem} onAct={act} onOpenProfile={onOpenProfile} onSearch={source.searchPlayers}>
     <Page
       title={tournament.name}
       largeTitle
@@ -178,11 +179,9 @@ export function TournamentDetail({
             <ConfirmButton
               label={<><Trash2 size={13} /> {t('tournamentPage.deleteTournament')}</>}
               confirmLabel={t('tournamentPage.clickAgainToDelete')}
-              onConfirm={async () => {
-                const res = await source.remove!(tournamentId)
-                if (res.error && !res.notFound) setProblem(res.error)
-                else onBack()
-              }}
+              busyLabel={<><Spinner inline size={13} /> {t('tournamentPage.deleting')}</>}
+              busy={deleting}
+              onConfirm={() => void deleteTournament()}
             />
           )}
         </>
@@ -197,6 +196,7 @@ export function TournamentDetail({
                 .filter(Boolean).join(' · ')}
               </Text>
               {tournament.description && <Text as="p" tone="muted">{tournament.description}</Text>}
+              {tournament.country && <Text as="p" size="sm" tone="muted"><CountryText code={tournament.country} /></Text>}
               {tournament.startDate && (
                 <Text as="p" size="sm" tone="muted">
                   {t('tournamentPage.startsOn', { date: formatViewerLocal(tournament.startDate) })}
@@ -207,6 +207,7 @@ export function TournamentDetail({
             </Stack>
             <PlayerCount count={registrations.length} max={tournament.maxParticipants} />
           </Row>
+          {isOrganizer && status === 'completed' && disqualify && <Row>{disqualify}</Row>}
           {isOrganizer && !isFinished && (
             <Stack role="group" aria-label={t('tournamentPage.organizerOnly')}>
               <Row wrap>
@@ -238,6 +239,7 @@ export function TournamentDetail({
                     {t('tournamentPage.resumeTournament')}
                   </Button>
                 )}
+                {disqualify}
                 <ConfirmButton
                   label={t('tournamentPage.cancelTournament')}
                   confirmLabel={t('tournamentPage.clickAgainToCancel')}
@@ -363,9 +365,7 @@ export function TournamentDetail({
             console.error('Could not open the bracket window', err)
             setProblem(t('tournamentPage.popOutFailed'))
           })}
-          onReportWinner={(matchId, winnerUid, score) => act({ type: 'reportMatch', matchId, winnerUid, score })}
-          onAssignSlot={(matchId, slotNum, uid) => act({ type: 'assignSlot', matchId, slotNum, uid })}
-          onRevertMatch={(matchId) => act({ type: 'revertMatch', matchId })}
+          onAct={act}
         />
       )}
 
@@ -383,6 +383,6 @@ export function TournamentDetail({
         />
       )}
     </Page>
-    </ProfileLinks>
+    </PlayerCards>
   )
 }

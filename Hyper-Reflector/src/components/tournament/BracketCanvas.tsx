@@ -14,7 +14,6 @@ import { Button, Heading, IconButton, Panel, PanelHeader, Row, Stack, Text } fro
 import { FindPlayer } from './FindPlayer'
 import { findCurrentMatch } from '../../tournaments/pools'
 import { MatchCell, type BracketInfo } from './MatchCell'
-import { PlacementsButton } from './PlacementsButton'
 import { PopOutButton } from './PopOutButton'
 
 const MIN_ZOOM = 0.15
@@ -288,10 +287,6 @@ function CanvasContent({ title, info, shown, fill, onPopOut, target, onShowMatch
         {title}
         <Row wrap justify="end">
           <FindPlayer players={info.registrations} onFind={findPlayer} />
-          {/* Once it is over, the button is beside the champion instead, which full view hides. */}
-          {info.tournament.format !== 'round-robin' && (isFull || info.tournament.status !== 'completed') && (
-            <PlacementsButton size="sm" matches={info.matches} />
-          )}
           <Toolbar
             isFull={isFull}
             onCenter={centerBracket}

@@ -3,7 +3,7 @@ import { useDroppable } from '@dnd-kit/core'
 import type { Pool } from '../../tournaments/pools'
 import { Button, Row } from '../../ui'
 
-/** The pools, one pool by its index, or the bracket that follows them. */
+/** The pools, one pool by its index, or the bracket that follows them. Without pools, 'finals' is the whole bracket. */
 export type Stage = 'overview' | 'finals' | number
 
 function StageTab({ stage, label, title, isActive, onOpen }: {

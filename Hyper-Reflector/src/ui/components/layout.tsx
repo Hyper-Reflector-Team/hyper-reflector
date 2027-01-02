@@ -71,6 +71,15 @@ export const Spacer = styled.div`
   flex: 1 1 0;
 `
 
+/** A list that scrolls by itself once it is long, so that what follows stays close. */
+export const ScrollArea = styled.div`
+  max-height: min(420px, 50vh);
+  margin: 0;
+  padding: 0 ${({ theme }) => theme.space.md} ${({ theme }) => theme.space.md};
+  overflow: auto;
+  list-style: none;
+`
+
 export const Divider = styled.hr`
   width: 100%;
   margin: 0;

@@ -5,8 +5,8 @@ import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { Check, ChevronsUpDown, Undo2 } from 'lucide-react'
 import { assignSlot, hasPlayed, isFirstMatch, revertMatch } from '../../tournaments/bracketEngine'
 import type { Tournament, TournamentMatch, TournamentMatchSlot, TournamentRegistration } from '../../types'
-import { IconButton, Panel, Row, Text, ownProps } from '../../ui'
-import { PlayerLink } from './ProfileLinks'
+import { Badge, IconButton, Panel, Row, Text, ownProps } from '../../ui'
+import { PlayerLink } from './PlayerLinks'
 import { DragHandle } from './SeedList'
 
 /** What every match card needs to know about the tournament. */
@@ -24,13 +24,15 @@ export type BracketInfo = {
   seeds: Map<string, number>
   /** Players the organizer can still move. */
   movable: TournamentRegistration[]
+  /** Players who were disqualified. */
+  out: string[]
   draggedUid: string | null
 }
 
-function canRevert(match: TournamentMatch, matches: TournamentMatch[]) {
+function canRevert(match: TournamentMatch, matches: TournamentMatch[], out: string[]) {
   if (match.status !== 'reported') return false
   try {
-    revertMatch(matches, match.id)
+    revertMatch(matches, match.id, out)
     return true
   } catch {
     return false
@@ -101,13 +103,15 @@ const WinnerMark = styled.span`
   color: ${({ theme }) => theme.colors.accent};
 `
 
-function SlotName({ slot, isWinner, seed }: { slot: TournamentMatchSlot | null; isWinner?: boolean; seed?: number }) {
+type SlotNameProps = { slot: TournamentMatchSlot | null; isWinner: boolean; isOut: boolean; seed?: number }
+
+function SlotName({ slot, isWinner, isOut, seed }: SlotNameProps) {
   const { t } = useTranslation()
   return (
     <>
       {seed && <Text size="xs" tone="muted" style={{ minWidth: '2ch', textAlign: 'right' }}>{seed}</Text>}
       {slot?.uid
-        ? <PlayerLink uid={slot.uid} name={slot.userName ?? ''} size="sm" bold={isWinner} tone={isWinner ? 'accent' : 'text'} />
+        ? <PlayerLink uid={slot.uid} name={slot.userName ?? ''} size="sm" bold={isWinner} tone={isOut ? 'muted' : isWinner ? 'accent' : 'text'} />
         : <Text size="sm" tone="muted">{slot?.isBye ? t('tournamentPage.bye') : '—'}</Text>}
     </>
   )
@@ -116,14 +120,15 @@ function SlotName({ slot, isWinner, seed }: { slot: TournamentMatchSlot | null; 
 type SlotProps = BracketInfo & { match: TournamentMatch; slotNum: 1 | 2 }
 
 function MatchSlot({
-  match, slotNum, tournament, matches, registrations, isOrganizer, seeds, movable, draggedUid, onEnterResult, onAssignSlot, onRevertMatch,
+  match, slotNum, tournament, matches, registrations, isOrganizer, seeds, movable, out, draggedUid, onEnterResult, onAssignSlot, onRevertMatch,
 }: SlotProps) {
   const { t } = useTranslation()
   const slot = slotNum === 1 ? match.slot1 : match.slot2
   const uid = slot?.uid ?? null
+  const isOut = !!uid && out.includes(uid)
   const isFirstRound = isFirstMatch(matches, match)
   const byeIsOver = match.status === 'bye' && !!match.winnerUid && hasPlayed(matches, match.winnerUid)
-  const isOpen = movable.length > 0 && match.status !== 'reported' && !byeIsOver && match.bracketType !== 'round-robin'
+  const isOpen = movable.length > 0 && !isOut && match.status !== 'reported' && !byeIsOver && match.bracketType !== 'round-robin'
   const canMove = isOpen && !!uid
   const canReport = isOrganizer && tournament.status === 'in_progress' && match.status === 'ready' && !!uid
 
@@ -134,15 +139,15 @@ function MatchSlot({
     const player = drop.isOver && draggedUid !== uid && registrations.find((r) => r.uid === draggedUid)
     if (!player) return false
     try {
-      assignSlot(matches, match.id, slotNum, player, tournament.status === 'in_progress')
+      assignSlot(matches, match.id, slotNum, player, tournament.status === 'in_progress', out)
       return true
     } catch {
       return false
     }
-  }, [drop.isOver, draggedUid, uid, registrations, matches, match.id, slotNum, tournament.status])
+  }, [drop.isOver, draggedUid, uid, registrations, matches, match.id, slotNum, tournament.status, out])
 
   const isWinner = !!uid && match.winnerUid === uid
-  const canUndo = useMemo(() => isOrganizer && !isWinner && canRevert(match, matches), [isOrganizer, isWinner, match, matches])
+  const canUndo = useMemo(() => isOrganizer && !isWinner && canRevert(match, matches, out), [isOrganizer, isWinner, match, matches, out])
   const games = match.score?.[slotNum - 1]
   const reportLabel = t('tournamentPage.reportAsWinner', { name: slot?.userName ?? '' })
 
@@ -159,7 +164,7 @@ function MatchSlot({
           />
         )}
         <Row grow pad="none" style={{ minWidth: 0, paddingInline: 4 }}>
-          <SlotName slot={slot} isWinner={isWinner && match.status === 'reported'} seed={uid ? seeds.get(uid) : undefined} />
+          <SlotName slot={slot} isWinner={isWinner && match.status === 'reported'} isOut={isOut} seed={uid ? seeds.get(uid) : undefined} />
         </Row>
         {(canMove || (isOpen && isFirstRound && !!slot)) && (
           <PlayerPicker className="nopan" title={t('tournamentPage.changePlayer')}>
@@ -173,6 +178,9 @@ function MatchSlot({
               {movable.map((r) => <option key={r.uid} value={r.uid}>{r.userName}</option>)}
             </select>
           </PlayerPicker>
+        )}
+        {isOut && (match.status !== 'reported' || (match.forfeit && !isWinner)) && (
+          <Badge tone="bad" title={t('tournamentPage.disqualified')}>{t('tournamentPage.dq')}</Badge>
         )}
         {games !== undefined && (
           <Text size="sm" bold={isWinner} tone={isWinner ? 'accent' : 'muted'} aria-label={t('tournamentPage.gamesWon', { count: games })}>

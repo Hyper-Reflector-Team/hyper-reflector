@@ -1,9 +1,9 @@
-import type { Tournament, TournamentFormat, TournamentView } from '../types'
+import type { Tournament, TournamentFormat, TournamentRegistration, TournamentView } from '../types'
 import type { TournamentAction, TournamentDetails } from './tournamentRules'
 
 export type NewTournament = TournamentDetails & { format: TournamentFormat }
 
-export type FoundPlayer = { uid: string; userName: string; countryCode: string; tag?: string }
+export type FoundPlayer = Pick<TournamentRegistration, 'uid' | 'userName' | 'countryCode' | 'tag' | 'userProfilePic' | 'userTitle'>
 
 export type Result<T = unknown> = Promise<Partial<T> & {
   error?: string

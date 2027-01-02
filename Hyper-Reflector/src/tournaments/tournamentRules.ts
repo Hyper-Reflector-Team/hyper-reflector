@@ -1,6 +1,6 @@
 import type { MatchScore, TournamentFormat, TournamentRegistration, TournamentStatus, TournamentView } from '../types'
 import {
-  BEST_OF, MAX_PLAYERS, POOL_SIZES, advanceMatch, assignSlot, bringBackPlayer, checkScore, disqualifyPlayer, generateBracket, getBestOf, revertMatch,
+  BEST_OF, MAX_PLAYERS, POOL_SIZES, advanceMatch, assignSlot, bringBackPlayer, checkScore, disqualifyPlayer, generateBracket, getBestOf, replacePlayer, revertMatch,
 } from './bracketEngine'
 
 // The same rules as the backend's src/express-server/tournamentData.js, so a change can be shown before it is saved.
@@ -10,6 +10,7 @@ export const MAX_PLAYER_NAME_LENGTH = 32
 export type TournamentDetails = {
   name: string
   description: string
+  country: string | null
   gameName: string
   maxParticipants: number | null
   startDate: string | null
@@ -21,7 +22,7 @@ export type TournamentDetails = {
   streams: string[]
 }
 
-export type AddedPlayer = { uid: string; userName: string; countryCode?: string; isGuest?: boolean }
+export type AddedPlayer = Pick<TournamentRegistration, 'uid' | 'userName' | 'isGuest' | 'tag' | 'userProfilePic' | 'userTitle'> & { countryCode?: string }
 
 export type TournamentAction =
   | { type: 'update'; details: Partial<TournamentDetails & { format: TournamentFormat }> }
@@ -45,6 +46,11 @@ export type TournamentAction =
   /** They lose every match they still have to play. */
   | { type: 'disqualify'; uid: string }
   | { type: 'bringBack'; uid: string }
+  /** Only in this tournament. Their account keeps its name. */
+  | { type: 'renamePlayer'; uid: string; userName: string }
+  /** An account takes over everything this player has in the tournament. */
+  | { type: 'linkPlayer'; uid: string; player: AddedPlayer }
+  | { type: 'unlinkPlayer'; uid: string; userName: string; newUid: string }
 
 const NOT_STARTED: TournamentStatus[] = ['registration_open', 'seeding']
 const NOT_FINISHED: TournamentStatus[] = [...NOT_STARTED, 'in_progress', 'paused']
@@ -63,6 +69,24 @@ const buildBracket = ({ tournament, registrations }: TournamentView) =>
 /** Changing the bracket type or the pools makes the bracket again, which would lose any results. */
 export const canChangeFormat = ({ tournament, registrations, matches }: TournamentView) =>
   NOT_FINISHED.includes(tournament.status) && !matches.some(m => m.status === 'reported') && getDisqualified(registrations).length === 0
+
+export const newGuestUid = () => `guest-${crypto.randomUUID()}`
+
+function checkName(text: string) {
+  const name = text.trim()
+  if (!name) throw new Error('Enter a player name')
+  if (name.length > MAX_PLAYER_NAME_LENGTH) throw new Error(`Player names can be up to ${MAX_PLAYER_NAME_LENGTH} characters`)
+  return name
+}
+
+/** Returns the name to use, or throws an error to show the user. */
+export function checkNewName(registrations: TournamentRegistration[], uid: string, text: string) {
+  const name = checkName(text)
+  if (registrations.some(r => r.uid !== uid && r.userName.toLowerCase() === name.toLowerCase())) {
+    throw new Error(`${name} is already in this tournament`)
+  }
+  return name
+}
 
 export const getDisqualified = (registrations: TournamentRegistration[]) =>
   registrations.filter(r => r.isDisqualified).map(r => r.uid)
@@ -97,6 +121,19 @@ export function applyAction(view: TournamentView, action: TournamentAction): Tou
   const withDisqualified = (uid: string, isDisqualified: boolean) =>
     registrations.map(r => (r.uid === uid ? { ...r, isDisqualified } : r))
 
+  const withReplaced = (uid: string, player: AddedPlayer): TournamentView => {
+    const old = registrations.find(r => r.uid === uid)
+    if (!old) throw new Error('Player not found')
+    if (registrations.some(r => r !== old && r.uid === player.uid)) throw new Error(`${player.userName} is already in this tournament`)
+    const { seed, registeredAt, isDisqualified } = old
+    const next = { ...makeRegistration(player), seed, registeredAt, ...(isDisqualified && { isDisqualified }) }
+    return {
+      ...view,
+      registrations: registrations.map(r => (r === old ? next : r)),
+      matches: replacePlayer(matches, uid, player),
+    }
+  }
+
   switch (action.type) {
     case 'update': {
       const { details } = action
@@ -123,11 +160,7 @@ export function applyAction(view: TournamentView, action: TournamentAction): Tou
     case 'addPlayer': {
       requireStatus(NOT_STARTED, 'Players can only be added before the tournament starts')
       const { player } = action
-      const userName = player.userName.trim()
-      if (!userName) throw new Error('Enter a player name')
-      if (userName.length > MAX_PLAYER_NAME_LENGTH) {
-        throw new Error(`Player names can be up to ${MAX_PLAYER_NAME_LENGTH} characters`)
-      }
+      const userName = checkName(player.userName)
       const isSame = (r: TournamentRegistration) =>
         r.uid === player.uid || (player.isGuest && r.userName.toLowerCase() === userName.toLowerCase())
       if (registrations.some(isSame)) throw new Error(`${userName} is already in this tournament`)
@@ -192,6 +225,21 @@ export function applyAction(view: TournamentView, action: TournamentAction): Tou
       const reopened = result.wasFinal && tournament.status === 'completed'
       const after = reopened ? withTournament({ status: 'in_progress', completedAt: null }) : view
       return { ...after, matches: result.matches }
+    }
+    case 'renamePlayer': {
+      if (!registrations.some(r => r.uid === action.uid)) throw new Error('Player not found')
+      const userName = checkNewName(registrations, action.uid, action.userName)
+      return {
+        ...view,
+        registrations: registrations.map(r => (r.uid === action.uid ? { ...r, userName } : r)),
+        matches: replacePlayer(matches, action.uid, { uid: action.uid, userName }),
+      }
+    }
+    case 'linkPlayer':
+      return withReplaced(action.uid, action.player)
+    case 'unlinkPlayer': {
+      const userName = checkNewName(registrations, action.uid, action.userName)
+      return withReplaced(action.uid, { uid: action.newUid, userName, isGuest: true })
     }
     case 'disqualify':
       requireStatus(['in_progress', 'paused'], 'Players can only be disqualified while the tournament is running')

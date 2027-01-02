@@ -1,9 +1,10 @@
+import type { ComponentProps, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import styled from "@emotion/styled";
 import { useRankName } from "../hooks/useRankName";
 import { getRank } from "../ranks";
 import type { UserTitleData } from "../types";
-import { Avatar, Row, Text } from "../ui";
+import { Avatar, NameButton, Row, Text } from "../ui";
 import { CountryFlag } from "./CountryFlag";
 import { ProfileButton } from "./lobby/ProfileButton";
 import { PlayerName } from "./PlayerName";
@@ -21,47 +22,82 @@ export type PlayerSummary = {
   knownAliases?: string[];
 };
 
-const Card = styled(Row)`
+const AVATAR_SIZE = 34;
+const RATING_SIZE = 26;
+
+const Card = styled.li`
   padding: 3px ${({ theme }) => theme.space.sm};
   border-radius: ${({ theme }) => theme.radius.md};
 
-  &:hover, &:focus-within { background: ${({ theme }) => theme.colors.raised}; }
+  &:hover, &:focus-within, &[data-found] { background: ${({ theme }) => theme.colors.raised}; }
 `;
 
-type PlayerCardProps = {
+const Details = styled.div`
+  padding: 2px 0 4px calc(4ch + ${AVATAR_SIZE}px + 2 * ${({ theme }) => theme.space.md});
+`;
+
+type PlayerCardProps = ComponentProps<"li"> & {
   user: PlayerSummary;
-  /** Their place in the list. */
-  place?: number;
-  elo?: number;
+  /** Their place in the list. Null shows a dash. */
+  place?: number | null;
+  /** Null leaves room for it, so that the cards above and below line up. */
+  elo?: number | null;
   /** Shown instead of the name of their rank. */
   statLine?: string;
   onView?: (uid: string) => void;
+  /** Makes the name clickable. */
+  onOpen?: () => void;
+  highlight?: boolean;
+  away?: boolean;
+  /** Points them out after a search. */
+  found?: boolean;
+  /** Goes before everything else. */
+  start?: ReactNode;
+  /** Goes after everything else. */
+  end?: ReactNode;
+  /** Goes right after the name. */
+  marks?: ReactNode;
+  /** Goes before the stat line. */
+  badge?: ReactNode;
+  /** Goes under the name. */
+  children?: ReactNode;
 };
 
-export function PlayerCard({ user, place, elo, statLine, onView }: PlayerCardProps) {
+export function PlayerCard({
+  user, place, elo, statLine, onView, onOpen, highlight, away, found, start, end, marks, badge, children, ...item
+}: PlayerCardProps) {
   const { t } = useTranslation();
   const rankName = useRankName();
   const { uid } = user;
   const name = user.userName || t("profilesPage.unknownPlayer");
+  const label = <Text truncate bold={highlight} tone={highlight ? "accent" : away ? "muted" : "text"}>{name}</Text>;
 
   return (
-    <Card as="li" gap="md">
-      {place !== undefined && (
-        <Text size="sm" tone="muted" style={{ width: "4ch", textAlign: "right", flexShrink: 0 }}>#{place}</Text>
-      )}
-      <Avatar name={user.userName || t("profilesPage.unknownFallback")} src={user.userProfilePic} size={34} />
-      <Row grow>
-        <CountryFlag code={user.countryCode} />
-        <PlayerName name={name} tag={user.tag}>
-          <Text truncate>{name}</Text>
-        </PlayerName>
-        <UserTitle title={user.userTitle} />
+    <Card {...item} data-found={found ? "" : undefined}>
+      <Row gap="md">
+        {start}
+        {place !== undefined && (
+          <Text size="sm" tone="muted" style={{ width: "4ch", textAlign: "right", flexShrink: 0 }}>{place === null ? "—" : `#${place}`}</Text>
+        )}
+        <Avatar name={user.userName || t("profilesPage.unknownFallback")} src={user.userProfilePic} size={AVATAR_SIZE} />
+        <Row grow>
+          <CountryFlag code={user.countryCode} />
+          <PlayerName name={name} tag={user.tag}>
+            {onOpen ? <NameButton type="button" onClick={onOpen}>{label}</NameButton> : label}
+          </PlayerName>
+          {marks}
+          <UserTitle title={user.userTitle} />
+        </Row>
+        {badge}
+        <Text size="sm" tone="muted" style={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
+          {statLine ?? (elo != null && rankName(getRank(elo)))}
+        </Text>
+        {elo === null && <span style={{ width: RATING_SIZE, flexShrink: 0 }} />}
+        {elo != null && <Rating elo={elo} size={RATING_SIZE} />}
+        {uid && <ProfileButton uid={uid} onView={onView} />}
+        {end}
       </Row>
-      <Text size="sm" tone="muted" style={{ flexShrink: 0 }}>
-        {statLine ?? (elo !== undefined && rankName(getRank(elo)))}
-      </Text>
-      {elo !== undefined && <Rating elo={elo} size={26} />}
-      {uid && <ProfileButton uid={uid} onView={onView} />}
+      {children && <Details>{children}</Details>}
     </Card>
   );
 }

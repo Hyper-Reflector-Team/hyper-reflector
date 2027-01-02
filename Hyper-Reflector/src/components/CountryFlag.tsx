@@ -1,16 +1,5 @@
 import 'flag-icons/css/flag-icons.min.css'
-
-// Uses Intl.DisplayNames to resolve a 2-letter ISO 3166-1 alpha-2 code to a
-// full English country name for the tooltip. Falls back to the raw code.
-const displayNames = new Intl.DisplayNames(['en'], { type: 'region' })
-
-function getCountryName(code: string): string {
-  try {
-    return displayNames.of(code.toUpperCase()) || code.toUpperCase()
-  } catch {
-    return code.toUpperCase()
-  }
-}
+import { getCountryName } from '../utils/countries'
 
 type CountryFlagProps = {
   code?: string | null

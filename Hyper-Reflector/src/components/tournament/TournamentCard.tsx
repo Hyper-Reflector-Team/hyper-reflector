@@ -4,6 +4,7 @@ import { getGameName } from '../../games'
 import type { Tournament } from '../../types'
 import { Badge, ListButton, Text, type Tone } from '../../ui'
 import { formatViewerLocal } from '../../utils/timezone'
+import { CountryText } from '../CountryText'
 import { FORMAT_LABELS } from './formats'
 import { PlayerCount } from './PlayerCount'
 
@@ -37,7 +38,10 @@ export function TournamentCard({ tournament, onClick }: TournamentCardProps) {
     <Card type="button" onClick={onClick}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <Text as="div" size="xl" bold truncate style={{ lineHeight: 1.3 }}>{tournament.name}</Text>
-        <Text as="div" size="sm" tone="muted">{details.join(' · ')}</Text>
+        <Text as="div" size="sm" tone="muted">
+          {details.join(' · ')}
+          {tournament.country && <> · <CountryText code={tournament.country} /></>}
+        </Text>
       </div>
       <Badge tone={status.tone}>{t(status.key)}</Badge>
       <PlayerCount count={tournament.registrationCount ?? 0} max={tournament.maxParticipants} />

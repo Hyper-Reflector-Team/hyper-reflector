@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { MAX_GAMES, checkScore } from '../../tournaments/bracketEngine'
 import type { MatchScore, TournamentMatch } from '../../types'
 import { Button, Modal, NumberStepper, Row, Stack, Text } from '../../ui'
+import { ConfirmButton } from './ConfirmButton'
 
 type ScoreDialogProps = {
   match: TournamentMatch
@@ -10,10 +11,11 @@ type ScoreDialogProps = {
   /** The player who starts out ahead. */
   winnerUid: string
   onSave: (winnerUid: string, score: MatchScore | null) => void
+  onDisqualify: (uid: string) => void
   onClose: () => void
 }
 
-export function ScoreDialog({ match, bestOf, winnerUid, onSave, onClose }: ScoreDialogProps) {
+export function ScoreDialog({ match, bestOf, winnerUid, onSave, onDisqualify, onClose }: ScoreDialogProps) {
   const { t } = useTranslation()
   const formId = useId()
   const needed = Math.ceil(bestOf / 2)
@@ -38,7 +40,7 @@ export function ScoreDialog({ match, bestOf, winnerUid, onSave, onClose }: Score
   return (
     <Modal
       title={t('tournamentPage.enterResult')}
-      width={380}
+      width={430}
       closeLabel={t('tournamentPage.cancel')}
       onClose={onClose}
       footer={
@@ -70,7 +72,7 @@ export function ScoreDialog({ match, bestOf, winnerUid, onSave, onClose }: Score
             const name = slot?.userName ?? ''
             return (
               <Row key={i} justify="space-between">
-                <Text truncate bold tone={leader === slot ? 'accent' : 'text'} style={{ minWidth: 0 }}>{name}</Text>
+                <Text truncate bold tone={leader === slot ? 'accent' : 'text'} style={{ flex: 1, minWidth: 0 }}>{name}</Text>
                 <NumberStepper
                   value={score[i]}
                   max={bestOf > 1 ? needed : MAX_GAMES}
@@ -79,6 +81,12 @@ export function ScoreDialog({ match, bestOf, winnerUid, onSave, onClose }: Score
                   moreLabel={t('tournamentPage.oneMoreWin', { name })}
                   autoFocus={slot?.uid === winnerUid}
                   onChange={(games) => setScore(i === 0 ? [games, score[1]] : [score[0], games])}
+                />
+                <ConfirmButton
+                  label={t('tournamentPage.dq')}
+                  confirmLabel={t('tournamentPage.sure')}
+                  title={t('tournamentPage.disqualifyPlayer', { name })}
+                  onConfirm={() => onDisqualify(slot!.uid!)}
                 />
               </Row>
             )

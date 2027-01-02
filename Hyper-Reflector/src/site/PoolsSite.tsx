@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { onAuthStateChanged } from 'firebase/auth'
 import { SignInForm } from '../components/SignInForm'
 import { TournamentDetail } from '../components/tournament/TournamentDetail'
-import { TournamentList } from '../components/tournament/TournamentList'
+import { TournamentList, type DeletedTournament } from '../components/tournament/TournamentList'
 import { createOnlineTournaments } from '../tournaments/onlineTournaments'
 import { Button, Modal, Row, Stack, Text, TiledBackground } from '../ui'
 import { auth, leave, signIn } from './auth'
@@ -30,6 +30,7 @@ const idFromUrl = () => new URLSearchParams(window.location.search).get('t')
 export function PoolsSite() {
   const { t } = useTranslation()
   const [selectedId, setSelectedId] = useState(idFromUrl)
+  const [deleted, setDeleted] = useState<DeletedTournament | null>(null)
   const [uid, setUid] = useState<string | null>(null)
   const [signInOpen, setSignInOpen] = useState(false)
   const refresh = usePageRefresh(REFRESH_MS)
@@ -77,11 +78,21 @@ export function PoolsSite() {
               currentUid={uid}
               refreshSignal={refresh}
               onBack={() => open(null)}
+              onDeleted={setDeleted}
               onPopOut={() => popOut(selectedId)}
               onNeedSignIn={openSignIn}
             />
           ) : (
-            <TournamentList source={tournaments} onSelect={open} onNeedSignIn={openSignIn} />
+            <TournamentList
+              source={tournaments}
+              onSelect={(id) => {
+                setDeleted(null)
+                open(id)
+              }}
+              deleted={deleted}
+              onDismissDeleted={() => setDeleted(null)}
+              onNeedSignIn={openSignIn}
+            />
           )}
         </main>
       </Stack>
