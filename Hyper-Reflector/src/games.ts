@@ -16,6 +16,9 @@ export const GAMES: GameEntry[] = [
 
 export const DEFAULT_GAME_ROM = 'sfiii3nr1'
 
+/** The only game with a ranked queue for now. */
+export const RANKED_GAME_ROM = 'sfiii3nr1'
+
 /** Look up display name from a ROM key. Falls back to the ROM key itself. */
 export function getGameName(rom: string | undefined | null): string {
   if (!rom) return GAMES[0].name

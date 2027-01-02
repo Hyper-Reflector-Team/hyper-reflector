@@ -1,5 +1,6 @@
 import bg from './assets/images/bg_sticker.png'
 import gg from './assets/images/gg_sticker.png'
+import nice from './assets/images/nice_sticker.png'
 
 export type Sticker = { code: string; name: string; image: string }
 
@@ -7,4 +8,5 @@ export type Sticker = { code: string; name: string; image: string }
 export const STICKERS: Sticker[] = [
   { code: 'gg', name: 'GG', image: gg },
   { code: 'bg', name: 'BG', image: bg },
+  { code: 'nice', name: 'Nice', image: nice },
 ]

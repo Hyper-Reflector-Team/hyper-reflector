@@ -4,8 +4,7 @@ import type { UserTitleData } from '../types'
 const Tag = styled.span`
   display: inline-block;
   flex-shrink: 0;
-  padding: 0 6px;
-  border: 1px solid transparent;
+  padding: 1px 7px;
   border-radius: ${({ theme }) => theme.radius.sm};
   font-size: 11px;
   line-height: 1.5;
@@ -21,7 +20,6 @@ export function UserTitle({ title, size = 'xs' }: UserTitleProps) {
       style={{
         background: title.bgColor || undefined,
         color: title.color || undefined,
-        borderColor: title.border || undefined,
         fontSize: size === 'sm' ? 13 : undefined,
       }}
     >

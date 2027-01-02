@@ -32,7 +32,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
     <UiThemeContext.Provider
       value={{
         themeId: theme.id,
-        setThemeId: (id) => update({ ...preference, id }),
+        setThemeId: (id) => update({ id, overrides: { patternOpacity: preference.overrides.patternOpacity } }),
         setOverride: (key, value) =>
           update({ ...preference, overrides: { ...preference.overrides, [key]: value } }),
       }}

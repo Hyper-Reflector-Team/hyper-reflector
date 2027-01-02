@@ -23,6 +23,7 @@ import { GuestPlayPage } from "./pages/GuestPlayPage";
 import { OfflinePage } from "./pages/OfflinePage";
 import { CodeMatchPage } from "./pages/CodeMatchPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { getGameName, RANKED_GAME_ROM } from "./games";
 import { LabPage } from "./pages/LabPage";
 import { TournamentPage } from "./pages/TournamentPage";
 import { PlayersPage, type PlayersView } from "./pages/PlayersPage";
@@ -39,7 +40,6 @@ import {
   isTauriEnv,
 } from "./utils/pathSettings";
 import type { ConnectionStatus, V2User } from "./types";
-import { getGameName } from "./games";
 
 const STATUS_TONE: Record<ConnectionStatus, Tone> = {
   connected: "good",
@@ -72,7 +72,6 @@ function AppV2Inner() {
   const setNotifMuted = useSettingsStore((s) => s.setNotificationsMuted);
   const isAfk = useSettingsStore((s) => s.isAfkPref);
   const setIsAfkPref = useSettingsStore((s) => s.setIsAfkPref);
-  const rankQueueGame = useSettingsStore((s) => s.rankQueueGame);
   const emulatorPathSetting = useSettingsStore((s) => s.emulatorPath);
 
   const {
@@ -205,8 +204,8 @@ function AppV2Inner() {
   };
 
   const searchingForGame = useMemo(
-    () => searchingPlayers.filter(({ gameName }) => gameName === rankQueueGame).map(({ user }) => user),
-    [searchingPlayers, rankQueueGame],
+    () => searchingPlayers.filter(({ gameName }) => gameName === RANKED_GAME_ROM).map(({ user }) => user),
+    [searchingPlayers],
   );
 
   const handleViewProfile = (uid: string) => {
@@ -237,7 +236,7 @@ function AppV2Inner() {
   };
 
   const handleSetIsRankQueued = (isQueue: boolean) => {
-    toggleRankQueue(isQueue, rankQueueGame);
+    toggleRankQueue(isQueue, RANKED_GAME_ROM);
   };
 
   const handleToggleAfk = () => {
@@ -349,7 +348,7 @@ function AppV2Inner() {
               onLeave={unsubscribeLobby}
               onAdd={() => setLobbySelectorOpen(true)}
               onReorder={reorderLobbies}
-              rankQueueGame={getGameName(rankQueueGame)}
+              rankQueueGame={getGameName(RANKED_GAME_ROM)}
               searchingCount={searchingForGame.length + (isDebugLobby ? MOCK_SEARCHING_COUNT : 0)}
               isRankQueued={isRankQueued}
               isInMatch={isInMatch}

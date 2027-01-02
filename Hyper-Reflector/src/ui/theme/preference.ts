@@ -1,4 +1,4 @@
-import { createTheme, type UiTheme } from './createTheme'
+import type { UiTheme } from './createTheme'
 import { themes } from './themes'
 
 const STORAGE_KEY = 'v2_theme_pref'
@@ -42,12 +42,17 @@ export function saveThemePreference(preference: ThemePreference) {
 }
 
 export function resolveTheme({ id, overrides }: ThemePreference): UiTheme {
-  const { patternOpacity, ...colors } = overrides
-  const base = themes.find((theme) => theme.id === id) ?? themes[0]
-  return createTheme(base, {
-    id: base.id,
-    name: base.name,
-    colors,
-    pattern: { opacity: patternOpacity === undefined ? undefined : Number(patternOpacity) },
-  })
+  const theme = themes.find((option) => option.id === id) ?? themes[0]
+  const { patternOpacity, chatText, nameSelf, nameOther } = overrides
+  const { colors, pattern } = theme
+  return {
+    ...theme,
+    colors: {
+      ...colors,
+      chatText: chatText ?? colors.chatText,
+      nameSelf: nameSelf ?? colors.nameSelf,
+      nameOther: nameOther ?? colors.nameOther,
+    },
+    pattern: { ...pattern, opacity: patternOpacity === undefined ? pattern.opacity : Number(patternOpacity) },
+  }
 }

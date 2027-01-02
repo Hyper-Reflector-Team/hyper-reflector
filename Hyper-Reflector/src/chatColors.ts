@@ -1,18 +1,37 @@
-export const CHAT_MSG_SWATCHES = [
-  // Light
-  '#f9fafb', '#e2d9f3', '#d1fae5', '#fef3c7', '#ffe4e6', '#a0f0ed',
-  // Dark
-  '#18130e', '#1e293b', '#1a1a2e', '#0f2417', '#2d1b00', '#1a0a0a',
-]
-export const NAME_SELF_SWATCHES = [
-  // Light / vivid
-  '#fb923c', '#c084fc', '#34d399', '#60a5fa', '#f472b6', '#facc15',
-  // Dark
-  '#c93800', '#7c3aed', '#065f46', '#1d4ed8', '#9d174d', '#854d0e',
-]
-export const NAME_OTHER_SWATCHES = [
-  // Light / vivid
-  '#60a5fa', '#34d399', '#fb923c', '#c084fc', '#f472b6', '#facc15',
-  // Dark
-  '#1d4ed8', '#065f46', '#c93800', '#7c3aed', '#9d174d', '#854d0e',
-]
+import type { UiTheme } from './ui/theme/createTheme'
+
+export type ChatColor = { name: string; color: string }
+
+type ChatColors = { text: ChatColor[]; names: ChatColor[] }
+
+/** Offered next to the theme's own color. Every one has to be readable on all themes of that scheme. */
+export const CHAT_COLORS: Record<UiTheme['scheme'], ChatColors> = {
+  dark: {
+    text: [
+      { name: 'Lavender', color: '#d9ccf5' },
+      { name: 'Mint', color: '#c3f0d8' },
+      { name: 'Cream', color: '#fbeebb' },
+    ],
+    names: [
+      { name: 'Blue', color: '#60a5fa' },
+      { name: 'Green', color: '#34d399' },
+      { name: 'Yellow', color: '#facc15' },
+      { name: 'Orange', color: '#fb923c' },
+      { name: 'Purple', color: '#c084fc' },
+    ],
+  },
+  light: {
+    text: [
+      { name: 'Navy', color: '#1e3a5f' },
+      { name: 'Forest', color: '#1f4d2e' },
+      { name: 'Brown', color: '#5a3410' },
+    ],
+    names: [
+      { name: 'Blue', color: '#1d4ed8' },
+      { name: 'Green', color: '#065f46' },
+      { name: 'Yellow', color: '#755900' },
+      { name: 'Pink', color: '#9d174d' },
+      { name: 'Purple', color: '#6d28d9' },
+    ],
+  },
+}

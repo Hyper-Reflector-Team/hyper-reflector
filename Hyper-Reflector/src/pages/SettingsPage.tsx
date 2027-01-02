@@ -9,12 +9,11 @@ import { FolderOpen, LogOut, Play, Square, Volume2, VolumeX } from "lucide-react
 import { logout } from "../utils/firebase";
 import { useSettingsStore } from "../state/store";
 import { RomPathPicker } from "../components/RomPathPicker";
-import { CHAT_MSG_SWATCHES, NAME_SELF_SWATCHES, NAME_OTHER_SWATCHES } from "../chatColors";
+import { CHAT_COLORS, type ChatColor } from "../chatColors";
 import {
   Button, ChatMessage, Divider, Grid, IconButton, ListButton, Page, Row, Section, Select, Stack, Switch, Text,
   themes, useUiTheme,
 } from "../ui";
-import { GAMES } from "../games";
 
 type SettingsPageProps = {
   /** Leave out when nobody is signed in. */
@@ -78,23 +77,26 @@ const SwatchButton = styled.button`
 
 type ColorSettingProps = {
   label: string;
-  current: string;
-  swatches: string[];
-  onChange: (color: string) => void;
+  setting: "chatText" | "nameSelf" | "nameOther";
+  options: ChatColor[];
 };
 
-function ColorSetting({ label, current, swatches, onChange }: ColorSettingProps) {
+function ColorSetting({ label, setting, options }: ColorSettingProps) {
+  const { t } = useTranslation();
+  const current = useTheme().colors[setting];
+  const { themeId, setOverride } = useUiTheme();
+  const own = (themes.find(({ id }) => id === themeId) ?? themes[0]).colors[setting];
   return (
     <Setting label={label}>
       <Row wrap gap="xs" justify="end">
-        {swatches.map((color) => (
+        {[{ name: t("settingsPage.themeColor"), color: own }, ...options].map(({ name, color }) => (
           <SwatchButton
-            key={color}
+            key={name}
             type="button"
-            title={color}
-            aria-label={`${label} ${color}`}
-            aria-pressed={current.toLowerCase() === color.toLowerCase()}
-            onClick={() => onChange(color)}
+            title={name}
+            aria-label={`${label}: ${name}`}
+            aria-pressed={current === color}
+            onClick={() => setOverride(setting, color === own ? undefined : color)}
             style={{ backgroundColor: color }}
           />
         ))}
@@ -138,7 +140,12 @@ function SoundSetting({ label, enabled, path, onToggle, onPick, onPlay, onStop }
   );
 }
 
-// Both labels fit, so the button keeps its size.
+// Wide enough for both of their labels, so these buttons keep their size.
+const ResetButton = styled(Button)`
+  flex-shrink: 0;
+  min-width: 150px;
+`;
+
 const MuteAllButton = styled(Button)`
   min-width: 108px;
 `;
@@ -150,14 +157,20 @@ const SoundList = styled(Stack)`
 
 const ThemeButton = styled(ListButton)`
   padding: ${({ theme }) => theme.space.sm} ${({ theme }) => theme.space.md};
-  border: 1px solid ${({ theme, selected }) => (selected ? theme.colors.accent : theme.colors.border)};
+
+  &, &:hover {
+    background: ${({ theme, selected }) => selected && `color-mix(in srgb, ${theme.colors.accent} 20%, ${theme.colors.panel})`};
+  }
+  &:not([aria-pressed="true"]):not(:hover) { background: ${({ theme }) => theme.colors.raised}; }
 `;
 
-const ThemeDot = styled.span`
-  width: 14px;
-  height: 14px;
-  border: 1px solid ${({ theme }) => theme.colors.border};
-  border-radius: 50%;
+const PaletteStrip = styled.span`
+  display: flex;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: ${({ theme }) => theme.radius.sm};
+
+  span { width: 9px; height: 16px; }
 `;
 
 const ChatPreview = styled.div`
@@ -199,8 +212,6 @@ export function SettingsPage({ onLogout }: SettingsPageProps = {}) {
   const allMuted = useSettingsStore((s) => s.allSoundsMuted);
   const setAllMuted = useSettingsStore((s) => s.setAllSoundsMuted);
   const setWinSoundPath = useSettingsStore((s) => s.setWinSoundPath);
-  const rankQueueGame = useSettingsStore((s) => s.rankQueueGame);
-  const setRankQueueGame = useSettingsStore((s) => s.setRankQueueGame);
   const labMusicMuted = useSettingsStore((s) => s.labMusicMuted);
   const setLabMusicMuted = useSettingsStore((s) => s.setLabMusicMuted);
   const streamMatches = useSettingsStore((s) => s.streamMatches);
@@ -265,11 +276,11 @@ export function SettingsPage({ onLogout }: SettingsPageProps = {}) {
   };
 
   const patternOptions = [
-    { value: "1", label: t("settingsPage.default") },
     { value: "0", label: t("settingsPage.patternOff") },
     { value: "0.1", label: t("settingsPage.patternSubtle") },
     { value: "0.2", label: t("settingsPage.patternMedium") },
     { value: "0.4", label: t("settingsPage.patternStrong") },
+    { value: "1", label: t("settingsPage.patternFull") },
   ];
 
   return (
@@ -282,22 +293,9 @@ export function SettingsPage({ onLogout }: SettingsPageProps = {}) {
           options={DELAYS.map((d) => ({ value: d, label: d }))}
           onChange={setGgpoDelay}
         />
-      </Section>
-
-      <Section title={t("settingsPage.thirdStrike")}>
         <Setting label={t("settingsPage.muteMusic")} hint={t("settingsPage.muteMusicHint")}>
           <Switch label={t("settingsPage.muteMusic")} checked={labMusicMuted} onChange={setLabMusicMuted} />
         </Setting>
-      </Section>
-
-      <Section title={t("settingsPage.rankedQueue")}>
-        <SettingSelect
-          label={t("settingsPage.game")}
-          hint={t("settingsPage.rankedQueueGameHint")}
-          value={rankQueueGame}
-          options={GAMES.map((g) => ({ value: g.rom, label: g.name }))}
-          onChange={setRankQueueGame}
-        />
       </Section>
 
       <Section title={t("settingsPage.streaming")}>
@@ -315,82 +313,6 @@ export function SettingsPage({ onLogout }: SettingsPageProps = {}) {
             onChange={setAllowOpponentStream}
           />
         </Setting>
-      </Section>
-
-      <Section title={t("settingsPage.files")}>
-        <RomPathPicker />
-      </Section>
-
-      <Section title={t("settingsPage.app")}>
-        <SettingSelect
-          label={t("settingsPage.language")}
-          value={appLanguage}
-          options={LANGUAGES}
-          onChange={setAppLanguage}
-        />
-      </Section>
-
-      <Section title={t("settingsPage.appearance")}>
-        <Text as="p">{t("settingsPage.theme")}</Text>
-        <Grid minWidth="200px">
-          {themes.map((option) => (
-            <ThemeButton
-              key={option.id}
-              type="button"
-              selected={option.id === themeId}
-              aria-pressed={option.id === themeId}
-              onClick={() => setThemeId(option.id)}
-            >
-              {option.name}
-              <Row gap="xs">
-                {[option.colors.background, option.colors.accent, option.colors.nameSelf].map((color, i) => (
-                  <ThemeDot key={i} style={{ background: color }} />
-                ))}
-              </Row>
-            </ThemeButton>
-          ))}
-        </Grid>
-
-        <Divider />
-        <Text as="p" bold>{t("settingsPage.chatColors")}</Text>
-        <ColorSetting
-          label={t("settingsPage.chatText")}
-          current={theme.colors.chatText}
-          swatches={CHAT_MSG_SWATCHES}
-          onChange={(c) => setOverride("chatText", c)}
-        />
-        <ColorSetting
-          label={t("settingsPage.myUsername")}
-          current={theme.colors.nameSelf}
-          swatches={NAME_SELF_SWATCHES}
-          onChange={(c) => setOverride("nameSelf", c)}
-        />
-        <ColorSetting
-          label={t("settingsPage.othersNames")}
-          current={theme.colors.nameOther}
-          swatches={NAME_OTHER_SWATCHES}
-          onChange={(c) => setOverride("nameOther", c)}
-        />
-        <ChatPreview>
-          <Stack gap="md">
-            <ChatMessage name={t("settingsPage.previewYourName")} time="12:00" isSelf>
-              {t("settingsPage.previewHello")}
-            </ChatMessage>
-            <ChatMessage name={t("settingsPage.previewOpponent")} time="12:01">
-              {t("settingsPage.previewGG")}
-            </ChatMessage>
-          </Stack>
-        </ChatPreview>
-
-        <Divider />
-        <Text as="p" bold>{t("settingsPage.background")}</Text>
-        <SettingSelect
-          label={t("settingsPage.patternOverlay")}
-          hint={t("settingsPage.patternOverlayHint")}
-          value={String(theme.pattern.opacity)}
-          options={patternOptions}
-          onChange={(v) => setOverride("patternOpacity", v)}
-        />
       </Section>
 
       <Section
@@ -447,28 +369,96 @@ export function SettingsPage({ onLogout }: SettingsPageProps = {}) {
         </SoundList>
       </Section>
 
-      {onLogout && (
-        <Section title={t("settingsPage.account")}>
-          <Row>
-            <Button type="button" onClick={() => void handleLogout()}>
-              <LogOut size={14} /> {t("settingsPage.signOut")}
-            </Button>
-          </Row>
-        </Section>
-      )}
+      <Section title={t("settingsPage.appearance")}>
+        <Text as="p">{t("settingsPage.theme")}</Text>
+        <Grid minWidth="200px">
+          {themes.map((option) => (
+            <ThemeButton
+              key={option.id}
+              type="button"
+              selected={option.id === themeId}
+              aria-pressed={option.id === themeId}
+              onClick={() => setThemeId(option.id)}
+            >
+              {option.name}
+              <PaletteStrip aria-hidden>
+                {Object.entries(option.palette).map(([key, color]) => <span key={key} style={{ background: color }} />)}
+              </PaletteStrip>
+            </ThemeButton>
+          ))}
+        </Grid>
 
-      <Section title={t("settingsPage.dangerZone")}>
-        <Text as="p" size="sm" tone="muted">{t("settingsPage.resetHint")}</Text>
-        <Row>
-          <Button
+        <Divider />
+        <Text as="p" bold>{t("settingsPage.chatColors")}</Text>
+        <ColorSetting
+          label={t("settingsPage.chatText")}
+          setting="chatText"
+          options={CHAT_COLORS[theme.scheme].text}
+        />
+        <ColorSetting
+          label={t("settingsPage.myUsername")}
+          setting="nameSelf"
+          options={CHAT_COLORS[theme.scheme].names}
+        />
+        <ColorSetting
+          label={t("settingsPage.othersNames")}
+          setting="nameOther"
+          options={CHAT_COLORS[theme.scheme].names}
+        />
+        <ChatPreview>
+          <Stack gap="md">
+            <ChatMessage name={t("settingsPage.previewYourName")} time="12:00" isSelf>
+              {t("settingsPage.previewHello")}
+            </ChatMessage>
+            <ChatMessage name={t("settingsPage.previewOpponent")} time="12:01">
+              {t("settingsPage.previewGG")}
+            </ChatMessage>
+          </Stack>
+        </ChatPreview>
+
+        <Divider />
+        <Text as="p" bold>{t("settingsPage.background")}</Text>
+        <SettingSelect
+          label={t("settingsPage.patternOverlay")}
+          hint={t("settingsPage.patternOverlayHint")}
+          value={String(theme.pattern.opacity)}
+          options={patternOptions}
+          onChange={(v) => setOverride("patternOpacity", v)}
+        />
+
+        <Divider />
+        <SettingSelect
+          label={t("settingsPage.language")}
+          value={appLanguage}
+          options={LANGUAGES}
+          onChange={setAppLanguage}
+        />
+      </Section>
+
+      <Section title={t(onLogout ? "settingsPage.filesAndAccount" : "settingsPage.files")}>
+        <RomPathPicker />
+        {onLogout && (
+          <>
+            <Divider />
+            <Setting label={t("settingsPage.account")}>
+              <Button type="button" size="sm" onClick={() => void handleLogout()}>
+                <LogOut size={13} /> {t("settingsPage.signOut")}
+              </Button>
+            </Setting>
+          </>
+        )}
+        <Divider />
+        <Setting label={t("settingsPage.resetAllSettings")} hint={t("settingsPage.resetHint")}>
+          <ResetButton
             type="button"
+            size="sm"
             variant={resetConfirm ? "danger" : "secondary"}
             onClick={() => void handleReset()}
             onBlur={() => setResetConfirm(false)}
           >
-            {resetConfirm ? t("settingsPage.resetConfirm") : t("settingsPage.resetAllSettings")}
-          </Button>
-        </Row>
+            {t(resetConfirm ? "settingsPage.resetConfirm" : "settingsPage.reset")}
+          </ResetButton>
+        </Setting>
       </Section>
     </Page>
   );

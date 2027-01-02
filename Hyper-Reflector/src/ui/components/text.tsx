@@ -2,7 +2,7 @@ import styled from '@emotion/styled'
 import type { UiTheme } from '../theme/createTheme'
 import { ownProps } from '../theme/ownProps'
 
-export type Tone = 'text' | 'muted' | 'accent' | 'good' | 'warn' | 'bad' | 'chatText' | 'nameSelf' | 'nameOther'
+export type Tone = 'text' | 'muted' | 'accent' | 'good' | 'warn' | 'serious' | 'bad' | 'chatText' | 'nameSelf' | 'nameOther'
 type TextProps = {
   tone?: Tone
   size?: keyof UiTheme['font']['size']
@@ -35,9 +35,9 @@ export const Badge = styled('span', ownProps('tone'))<{ tone?: Tone }>`
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
-  padding: 1px 7px;
-  border: 1px solid currentColor;
+  padding: 2px 8px;
   border-radius: ${({ theme }) => theme.radius.sm};
+  background: color-mix(in srgb, currentColor 16%, transparent);
   color: ${({ theme, tone = 'muted' }) => theme.colors[tone]};
   font-size: ${({ theme }) => theme.font.size.xs};
   line-height: 1.35;
