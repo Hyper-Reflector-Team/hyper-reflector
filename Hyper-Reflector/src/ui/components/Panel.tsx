@@ -1,5 +1,6 @@
 import styled from '@emotion/styled'
 import { ownProps } from '../theme/ownProps'
+import { PHONE } from '../theme/screens'
 
 /** `clear` lets a little of the page background through. */
 export const Panel = styled('section', ownProps('clear'))<{ clear?: boolean }>`
@@ -22,6 +23,11 @@ export const PanelHeader = styled.header`
   padding: 0 ${({ theme }) => theme.space.lg};
   background: ${({ theme }) => theme.colors.panel};
   font-weight: ${({ theme }) => theme.font.weight.bold};
+
+  ${PHONE} {
+    flex-wrap: wrap;
+    padding-block: ${({ theme }) => theme.space.sm};
+  }
 `
 
 export const PanelBody = styled.div`

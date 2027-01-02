@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { css, type Theme } from '@emotion/react'
 import styled from '@emotion/styled'
 import { ownProps } from '../theme/ownProps'
+import { TOUCH } from '../theme/screens'
 
 const control = ({ theme }: { theme: Theme }) => css`
   width: 100%;
@@ -17,6 +18,9 @@ const control = ({ theme }: { theme: Theme }) => css`
   &:focus-visible { outline: 2px solid ${theme.colors.accent}; outline-offset: -1px; }
   &:disabled { opacity: 0.45; cursor: not-allowed; }
   &[aria-invalid='true'] { border-color: ${theme.colors.bad}; }
+
+  /* iPhones zoom in on anything smaller. */
+  ${TOUCH} { font-size: 16px; }
 `
 
 export const Input = styled.input`

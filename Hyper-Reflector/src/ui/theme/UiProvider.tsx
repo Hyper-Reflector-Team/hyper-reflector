@@ -7,6 +7,8 @@ import { UiThemeContext } from './useUiTheme'
 
 const Root = styled('div', ownProps('isClear'))<{ isClear?: boolean }>`
   height: 100vh;
+  /* Leaves out what the bars of a phone's browser cover. */
+  height: 100dvh;
   color-scheme: ${({ theme }) => theme.scheme};
   background: ${({ theme, isClear }) => (isClear ? 'transparent' : theme.colors.background)};
   color: ${({ theme }) => theme.colors.text};

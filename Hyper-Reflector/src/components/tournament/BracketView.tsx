@@ -8,7 +8,7 @@ import {
 import { getBestOf, getPlacements, isStillIn } from '../../tournaments/bracketEngine'
 import { findCurrentMatch, getPools } from '../../tournaments/pools'
 import { getDisqualified, type TournamentAction } from '../../tournaments/tournamentRules'
-import { Button, ErrorText, Panel, Row, Stack, Text } from '../../ui'
+import { Button, ErrorText, Panel, Row, Stack, Text, isTouch } from '../../ui'
 import { BracketCanvas, type BracketTarget } from './BracketCanvas'
 import { DisqualifyButton } from './DisqualifyButton'
 import { FindPlayer } from './FindPlayer'
@@ -208,7 +208,7 @@ export function BracketView(props: BracketViewProps) {
                     `${t(tournament.format === 'double-elim' ? 'tournamentPage.poolHintDouble' : 'tournamentPage.poolHintSingle')} `}
                   {tournament.format !== 'round-robin' && movable.length > 1 &&
                     `${t(pools.length ? 'tournamentPage.swapHintPools' : 'tournamentPage.swapHint')} `}
-                  {t('tournamentPage.panHint')}
+                  {t(isTouch() ? 'tournamentPage.panHintTouch' : 'tournamentPage.panHint')}
                 </Text>
               </>
             }

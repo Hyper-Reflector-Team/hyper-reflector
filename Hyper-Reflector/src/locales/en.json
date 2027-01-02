@@ -134,6 +134,7 @@
     "close": "Close",
     "semifinals": "Semifinals",
     "quarterfinals": "Quarterfinals",
+    "panHintTouch": "Drag to move around and pinch to zoom.",
     "panHint": "Scroll or drag to move around. Hold Ctrl and scroll to zoom.",
     "centerBracket": "Center the bracket",
     "zoomIn": "Zoom in",

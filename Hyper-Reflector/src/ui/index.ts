@@ -1,6 +1,7 @@
 export * from './theme/createTheme'
 export * from './theme/themes'
 export * from './theme/ownProps'
+export * from './theme/screens'
 export * from './theme/preference'
 export * from './theme/UiProvider'
 export * from './theme/useUiTheme'

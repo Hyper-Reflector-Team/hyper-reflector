@@ -12,6 +12,7 @@ const appear = keyframes`
 const Dialog = styled.dialog`
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   margin: auto;
   padding: 0;
   overflow: hidden;

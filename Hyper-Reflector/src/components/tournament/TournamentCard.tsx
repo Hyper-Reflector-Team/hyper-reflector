@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { getGameName } from '../../games'
 import type { Tournament } from '../../types'
-import { Badge, ListButton, Text, type Tone } from '../../ui'
+import { Badge, ListButton, PHONE, Text, type Tone } from '../../ui'
 import { formatViewerLocal } from '../../utils/timezone'
 import { CountryText } from '../CountryText'
 import { FORMAT_LABELS } from './formats'
@@ -21,6 +21,15 @@ const Card = styled(ListButton)`
   padding: ${({ theme }) => theme.space.md} ${({ theme }) => theme.space.lg};
   background: ${({ theme }) => theme.colors.panel};
   border-radius: ${({ theme }) => theme.radius.lg};
+
+  /* The status goes under the details. */
+  ${PHONE} {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    & > :nth-of-type(1) { grid-column: 1; }
+    & > span { grid-area: 2 / 1; justify-self: start; }
+    & > :last-child { grid-area: 1 / 2 / span 2; }
+  }
 `
 
 type TournamentCardProps = { tournament: Tournament; onClick: () => void }

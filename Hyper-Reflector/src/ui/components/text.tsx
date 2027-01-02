@@ -1,6 +1,7 @@
 import styled from '@emotion/styled'
 import type { UiTheme } from '../theme/createTheme'
 import { ownProps } from '../theme/ownProps'
+import { PHONE } from '../theme/screens'
 
 export type Tone = 'text' | 'muted' | 'accent' | 'good' | 'warn' | 'serious' | 'bad' | 'chatText' | 'nameSelf' | 'nameOther'
 type TextProps = {
@@ -31,6 +32,7 @@ export const Heading = styled('h2', ownProps('large'))<{ large?: boolean }>`
   h1& {
     font-size: ${({ theme, large }) => theme.font.size[large ? 'xxl' : 'xl']};
     overflow-wrap: anywhere;
+    ${PHONE} { font-size: ${({ theme }) => theme.font.size.xl}; }
   }
 `
 

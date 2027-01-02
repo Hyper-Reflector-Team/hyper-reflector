@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import styled from '@emotion/styled'
 import { ArrowLeft } from 'lucide-react'
+import { PHONE } from '../theme/screens'
 import { IconButton } from './Button'
 import { Row } from './layout'
 import { Heading } from './text'
@@ -13,6 +14,12 @@ const Frame = styled.div`
   gap: ${({ theme }) => theme.space.md};
   height: 100%;
   min-height: 0;
+
+  /* The header scrolls away too, because there is no room to spare. */
+  ${PHONE} {
+    overflow-y: auto;
+    padding: 0 ${({ theme }) => theme.space.md};
+  }
 `
 
 const Scroller = styled.div`
@@ -21,6 +28,13 @@ const Scroller = styled.div`
   min-height: 0;
   overflow-y: auto;
   scrollbar-gutter: stable both-edges;
+
+  ${PHONE} {
+    flex: none;
+    height: auto;
+    overflow: visible;
+    scrollbar-gutter: auto;
+  }
 `
 
 // Keeps the same space free for a scrollbar as the content below, so their edges line up.
@@ -28,6 +42,10 @@ const HeaderSlot = styled.header`
   flex-shrink: 0;
   overflow: hidden;
   scrollbar-gutter: stable both-edges;
+
+  ${PHONE} {
+    scrollbar-gutter: auto;
+  }
 `
 
 const HeaderRow = styled(Row)`

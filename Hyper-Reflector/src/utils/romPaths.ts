@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { dirname, join, normalize } from '@tauri-apps/api/path'
 import { useSettingsStore } from '../state/store'
-import { isTauriEnv } from './pathSettings'
+import { ensureDefaultEmulatorPath, isTauriEnv } from './pathSettings'
 
 const normalizeRomPath = (path: string) => {
     if (!path) return ''
@@ -15,6 +15,7 @@ const normalizeRomPath = (path: string) => {
 }
 
 async function resolveConfigFilePath() {
+    await ensureDefaultEmulatorPath()
     const emulatorPath = useSettingsStore.getState().emulatorPath
     if (!emulatorPath) {
         throw new Error('Set an emulator path before configuring ROM directories.')
@@ -35,6 +36,10 @@ export async function applyRomPath(path: string) {
     try {
         const current = await invoke<string>('read_files_text', {
             relativePath: configPath,
+        }).catch((reason) => {
+            throw new Error(
+                `Could not open the emulator's settings at ${configPath} (${reason}). Make sure the whole zip was extracted, and that the "files" folder is next to the app.`
+            )
         })
         const pattern = /^szAppRomPaths\[0\].*$/m
         let nextContents: string

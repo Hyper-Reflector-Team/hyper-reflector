@@ -36,6 +36,7 @@ import { loadProfile, placeholderUser, rememberUser } from "./utils/signedInUser
 import { useSettingsStore } from "./state/store";
 import {
   ensureDefaultChallengeSound,
+  ensureDefaultEmulatorPath,
   ensureDefaultMentionSound,
   ensureDefaultWinSound,
   isTauriEnv,
@@ -142,6 +143,12 @@ function AppV2Inner() {
   useEffect(() => {
     if (isBanned) stopWatching();
   }, [isBanned, stopWatching]);
+
+  // The saved path can belong to a copy of the app that was moved or deleted.
+  useEffect(() => {
+    if (!isTauriEnv()) return;
+    ensureDefaultEmulatorPath().catch((err) => console.error("Could not find the emulator", err));
+  }, []);
 
   // Ensure bundled default sound paths are populated (especially after reset).
   useEffect(() => {

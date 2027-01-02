@@ -37,6 +37,7 @@ const SeedInput = styled(Input)`
 
 /** As wide as the longest thing it shows, so that nothing moves when someone checks in. */
 const CHECK_IN_WIDTH = 78
+const HERE_WIDTH = 44
 
 type SeedRowProps = {
   player: TournamentRegistration
@@ -71,7 +72,7 @@ function SeedRow({ player, seed, editable, withRatings, onMove, onRemove, showCh
       {t(isHere ? 'tournamentPage.isHere' : 'tournamentPage.checkIn')}
     </Button>
   ) : (
-    <span style={{ width: CHECK_IN_WIDTH, flexShrink: 0, textAlign: 'center' }}>
+    <span style={{ width: onCheckIn ? CHECK_IN_WIDTH : HERE_WIDTH, flexShrink: 0, textAlign: 'center' }}>
       {isHere && <Badge tone="good">{t('tournamentPage.isHere')}</Badge>}
     </span>
   )

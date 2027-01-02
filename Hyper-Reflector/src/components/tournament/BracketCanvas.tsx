@@ -10,7 +10,7 @@ import '@xyflow/react/base.css'
 import { Crosshair, Maximize2, Minimize2, Minus, Plus, Scan } from 'lucide-react'
 import { CARD, layoutBracket } from '../../tournaments/bracketLayout'
 import type { TournamentMatch } from '../../types'
-import { Button, IconButton, Panel, PanelHeader, Row, Stack } from '../../ui'
+import { Button, IconButton, PHONE, Panel, PanelHeader, Row, Stack } from '../../ui'
 import { FindPlayer } from './FindPlayer'
 import { findCurrentMatch } from '../../tournaments/pools'
 import { MatchCell, type BracketInfo } from './MatchCell'
@@ -66,6 +66,10 @@ const Frame = styled(Panel)`
   }
   .react-flow__attribution a { color: ${({ theme }) => theme.colors.muted}; }
   .react-flow__minimap { overflow: hidden; border-radius: ${({ theme }) => theme.radius.md}; }
+  /* Leaves something beside it to scroll the page with. */
+  ${PHONE} {
+    &:not([data-full]):not([data-fill]) .bracket-window { max-height: 60vh; }
+  }
   @media (max-width: 900px) {
     &:not([data-full]) .react-flow__minimap { display: none; }
   }

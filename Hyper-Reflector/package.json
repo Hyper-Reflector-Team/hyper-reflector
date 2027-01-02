@@ -12,6 +12,7 @@
     "build-dev": "vite build",
     "preview": "vite preview",
     "test": "node --test tests/local-tournaments-test.mjs tests/tournament-editor-test.mjs tests/lobby-test.mjs tests/theme-test.mjs tests/start-time-test.mjs",
+    "share": "node scripts/share.mjs",
     "tauri": "tauri",
     "clean:storage": "node src-tauri/utils/cleanStorage.js"
   },
