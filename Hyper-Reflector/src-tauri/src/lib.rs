@@ -717,10 +717,12 @@ pub fn run() {
         .manage(relay::game::MatchRelay::default())
         .manage(connection::ConnectionWatch::default())
         .on_window_event(|window, event| {
-            // Otherwise the app would keep running with only the stream window open.
+            // Otherwise the app would keep running with only one of these open.
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
-                if let Some(stream) = window.app_handle().get_webview_window("stream") {
-                    let _ = stream.close();
+                for label in ["stream", "bracket"] {
+                    if let Some(other) = window.app_handle().get_webview_window(label) {
+                        let _ = other.close();
+                    }
                 }
             }
         })

@@ -42,7 +42,7 @@ export type UiTheme = {
   radius: { sm: string; md: string; lg: string; full: string }
   font: {
     family: string
-    size: { xs: string; sm: string; md: string; lg: string; xl: string }
+    size: { xs: string; sm: string; md: string; lg: string; xl: string; xxl: string }
     weight: { normal: number; medium: number; bold: number }
   }
   control: { sm: string; md: string; lg: string }
@@ -59,7 +59,7 @@ const SHARED = {
   radius: { sm: '6px', md: '8px', lg: '12px', full: '999px' },
   font: {
     family: 'ui-sans-serif, system-ui, sans-serif',
-    size: { xs: '12px', sm: '13px', md: '14px', lg: '16px', xl: '22px' },
+    size: { xs: '12px', sm: '13px', md: '14px', lg: '16px', xl: '22px', xxl: '30px' },
     weight: { normal: 400, medium: 500, bold: 600 },
   },
   control: { sm: '26px', md: '34px', lg: '40px' },

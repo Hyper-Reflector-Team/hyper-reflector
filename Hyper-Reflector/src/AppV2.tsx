@@ -9,6 +9,7 @@ import { BannedScreen } from "./components/moderation/BannedScreen";
 import { OwnStreamBar } from "./components/stream/OwnStreamBar";
 import { ConnectionNotices } from "./components/shell/ConnectionNotices";
 import { useStreamWindowSync } from "./hooks/useStreamWindowSync";
+import { useBracketWindowSync } from "./hooks/useBracketWindowSync";
 import { EloPopup } from "./components/shell/EloPopup";
 import { RankedMatchPopup } from "./components/shell/RankedMatchPopup";
 import { LobbySidebar } from "./components/lobby/LobbySidebar";
@@ -25,7 +26,7 @@ import { CodeMatchPage } from "./pages/CodeMatchPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { getGameName, RANKED_GAME_ROM } from "./games";
 import { LabPage } from "./pages/LabPage";
-import { TournamentPage } from "./pages/TournamentPage";
+import { TournamentPage, type PoolsView } from "./pages/TournamentPage";
 import { PlayersPage, type PlayersView } from "./pages/PlayersPage";
 import { LobbySelector } from "./components/LobbySelector";
 import { useWebSocket } from "./hooks/useWebSocket";
@@ -128,6 +129,13 @@ function AppV2Inner() {
     relayProblem,
   } = useWebSocket(user, notifMuted);
   useStreamWindowSync(streams, user, mute, isStaff(role));
+  const liveUpdates = {
+    tournamentChangeSignals,
+    sendTournamentSubscribe,
+    sendTournamentUnsubscribe,
+    connected: status === "connected",
+  };
+  useBracketWindowSync(user?.uid ?? null, liveUpdates);
 
   const isBanned = !!ban;
   const { leave: stopWatching } = streams.watch;
@@ -197,6 +205,8 @@ function AppV2Inner() {
     setViewedProfile(null);
   };
 
+  const [poolsView, setPoolsView] = useState<PoolsView>({ tab: "online", tournamentId: null });
+
   const showPlayers = (view: PlayersView) => {
     setPlayersView(view);
     setViewedProfile(null);
@@ -215,6 +225,7 @@ function AppV2Inner() {
   };
 
   const handleNavigate = (p: Page) => {
+    if (p === "pools" && page === "pools") setPoolsView({ ...poolsView, tournamentId: null });
     setViewedProfile(null);
     setPage(p);
   };
@@ -414,13 +425,11 @@ function AppV2Inner() {
           )}
           {page === "pools" && (
             <TournamentPage
+              view={poolsView}
+              onChangeView={setPoolsView}
+              onOpenProfile={handleViewProfile}
               currentUser={effectiveUser}
-              liveUpdates={{
-                tournamentChangeSignals,
-                sendTournamentSubscribe,
-                sendTournamentUnsubscribe,
-                connected: status === "connected",
-              }}
+              liveUpdates={liveUpdates}
             />
           )}
         </AppLayout>

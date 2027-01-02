@@ -14,11 +14,14 @@ export type EditorState = {
   /** The last load failed, so the view may be missing or out of date. */
   failed: boolean
   error: string | null
+  /** Someone deleted it, so there is nothing left to show. */
+  deleted: boolean
 }
 
 const isUndoOf = (last: TournamentAction, next: TournamentAction) =>
   (last.type === 'reportMatch' && next.type === 'revertMatch' && last.matchId === next.matchId) ||
-  (last.type === 'addPlayer' && next.type === 'removePlayer' && last.player.uid === next.uid)
+  (last.type === 'addPlayer' && next.type === 'removePlayer' && last.player.uid === next.uid) ||
+  (last.type === 'disqualify' && next.type === 'bringBack' && last.uid === next.uid)
 
 /** Adds an action, merging it with the last one if the server only needs to hear about the outcome. */
 function enqueue(queue: TournamentAction[], next: TournamentAction): TournamentAction[] {
@@ -58,7 +61,7 @@ const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 export function createTournamentEditor(source: TournamentSource, id: string, timing: { quiet?: number; retry?: number } = {}) {
   const { quiet = QUIET_MS, retry = RETRY_MS } = timing
   const listeners = new Set<() => void>()
-  let state: EditorState = { view: null, saving: false, failed: false, error: null }
+  let state: EditorState = { view: null, saving: false, failed: false, error: null, deleted: false }
   let saved: TournamentView | null = null
   let queue: TournamentAction[] = []
   let isSending = false
@@ -83,10 +86,14 @@ export function createTournamentEditor(source: TournamentSource, id: string, tim
     // A view read while a change is being saved may or may not include it. The end of saving loads again.
     if (isSending) return
     const load = ++loads
-    const { tournament, registrations = [], matches = [] } = await source.view(id)
+    const { tournament, registrations = [], matches = [], notFound = false } = await source.view(id)
     if (load !== loads) return
+    if (notFound) {
+      saved = null
+      queue = []
+    }
     if (tournament) saved = { tournament, registrations, matches }
-    show({ failed: !tournament })
+    show({ failed: !tournament, deleted: notFound })
   }
 
   const send = async (action: TournamentAction) => {

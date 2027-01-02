@@ -11,7 +11,7 @@
     "site:build": "vite build --config vite.site.config.ts",
     "build-dev": "vite build",
     "preview": "vite preview",
-    "test": "node --test tests/local-tournaments-test.mjs tests/tournament-editor-test.mjs tests/lobby-test.mjs tests/theme-test.mjs",
+    "test": "node --test tests/local-tournaments-test.mjs tests/tournament-editor-test.mjs tests/lobby-test.mjs tests/theme-test.mjs tests/start-time-test.mjs",
     "tauri": "tauri",
     "clean:storage": "node src-tauri/utils/cleanStorage.js"
   },
@@ -31,6 +31,7 @@
     "@tauri-apps/plugin-http": "^2.5.1",
     "@tauri-apps/plugin-opener": "^2",
     "@tauri-apps/plugin-shell": "^2.3.0",
+    "@xyflow/react": "^13.1.0",
     "firebase": "^12.1.0",
     "flag-icons": "^7.3.2",
     "framer-motion": "^12.23.12",

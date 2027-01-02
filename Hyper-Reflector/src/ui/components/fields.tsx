@@ -73,6 +73,18 @@ export function Field({ label, hint, error, children }: FieldProps) {
   )
 }
 
+const Group = FieldLabel.withComponent('div')
+
+/** Like Field, for something made of several controls. */
+export function FieldGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Group role="group" aria-label={label}>
+      {label}
+      {children}
+    </Group>
+  )
+}
+
 const CheckboxLabel = styled.label`
   display: inline-flex;
   align-items: center;

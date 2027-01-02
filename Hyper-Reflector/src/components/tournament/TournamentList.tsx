@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import type { TournamentSource } from '../../tournaments/tournamentSource'
 import type { Tournament } from '../../types'
-import { Button, EmptyText, ErrorText, Page, Row, Spinner, Stack, Text } from '../../ui'
+import { Button, EmptyText, ErrorText, Page, Panel, Row, Spinner, Stack, Text } from '../../ui'
 import { LoadMoreButton } from '../ListActions'
 import { TournamentCard } from './TournamentCard'
 import { TournamentDialog } from './TournamentDialog'
@@ -58,11 +58,20 @@ export function TournamentList({ source, tabs, onSelect, onNeedSignIn }: Tournam
         </Row>
       }
     >
-      {source.isLocal && <Text as="p" size="sm" tone="muted">{t('tournamentPage.localHint')}</Text>}
+      {source.isLocal && tournaments.length > 0 && (
+        <Panel>
+          <Row pad="md"><Text size="sm" tone="muted">{t('tournamentPage.localHint')}</Text></Row>
+        </Panel>
+      )}
       <ErrorText>{error}</ErrorText>
       {loading && tournaments.length === 0 && <Spinner />}
       {!loading && !error && tournaments.length === 0 && (
-        <EmptyText>{t('tournamentPage.noTournamentsYet')}</EmptyText>
+        <Panel>
+          <EmptyText>
+            {t('tournamentPage.noTournamentsYet')}
+            {source.isLocal && <><br />{t('tournamentPage.localHint')}</>}
+          </EmptyText>
+        </Panel>
       )}
 
       <Stack>
@@ -79,8 +88,8 @@ export function TournamentList({ source, tabs, onSelect, onNeedSignIn }: Tournam
         <TournamentDialog
           onClose={() => setCreateOpen(false)}
           onSubmit={async (details) => {
-            const { tournament } = await source.create(details)
-            if (!tournament) return false
+            const { tournament, error } = await source.create(details)
+            if (!tournament) return error ?? false
             setCreateOpen(false)
             onSelect(tournament.id)
             return true

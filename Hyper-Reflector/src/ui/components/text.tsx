@@ -22,13 +22,16 @@ export const Text = styled('span', ownProps('tone', 'size', 'bold', 'mono', 'tru
   ${({ truncate }) => truncate && 'overflow: hidden; text-overflow: ellipsis; white-space: nowrap;'}
 `
 
-export const Heading = styled.h2`
+export const Heading = styled('h2', ownProps('large'))<{ large?: boolean }>`
   margin: 0;
   font-size: ${({ theme }) => theme.font.size.lg};
   font-weight: ${({ theme }) => theme.font.weight.bold};
   line-height: 1.25;
 
-  h1& { font-size: ${({ theme }) => theme.font.size.xl}; }
+  h1& {
+    font-size: ${({ theme, large }) => theme.font.size[large ? 'xxl' : 'xl']};
+    overflow-wrap: anywhere;
+  }
 `
 
 export const Badge = styled('span', ownProps('tone'))<{ tone?: Tone }>`

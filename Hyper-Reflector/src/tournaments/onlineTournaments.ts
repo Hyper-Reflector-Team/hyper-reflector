@@ -33,7 +33,7 @@ export function createOnlineTournaments({ fetch, apiUrl, getIdToken }: Connectio
         body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
       )
       const data = await response.json()
-      return response.ok ? data : { error: data?.error || 'Server error' }
+      return response.ok ? data : { error: data?.error || 'Server error', notFound: response.status === 404 }
     } catch (error) {
       console.error('Tournament request failed', path, error)
       return { error: 'Could not reach the server', unreachable: true }
@@ -53,6 +53,7 @@ export function createOnlineTournaments({ fetch, apiUrl, getIdToken }: Connectio
       const { type, ...body } = toRequest(action)
       return act(type, { tournamentId: id, ...body })
     },
+    remove: id => act('delete', { tournamentId: id }),
     searchPlayers: query => act('search-players', { query }),
     getWebUrl: id => `${WEBSITE_URL}?t=${encodeURIComponent(id)}`,
   }

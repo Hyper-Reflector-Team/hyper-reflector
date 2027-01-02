@@ -1,5 +1,7 @@
-import type { TournamentFormat, TournamentRegistration, TournamentStatus, TournamentView } from '../types'
-import { MAX_PLAYERS, advanceMatch, assignSlot, generateBracket, revertMatch } from './bracketEngine'
+import type { MatchScore, TournamentFormat, TournamentRegistration, TournamentStatus, TournamentView } from '../types'
+import {
+  BEST_OF, MAX_PLAYERS, POOL_SIZES, advanceMatch, assignSlot, bringBackPlayer, checkScore, disqualifyPlayer, generateBracket, getBestOf, revertMatch,
+} from './bracketEngine'
 
 // The same rules as the backend's src/express-server/tournamentData.js, so a change can be shown before it is saved.
 
@@ -12,6 +14,11 @@ export type TournamentDetails = {
   maxParticipants: number | null
   startDate: string | null
   timezone: string | null
+  bestOf: number
+  finalsBestOf: number | null
+  /** The most players in a pool, or null for a single bracket. */
+  poolSize: number | null
+  streams: string[]
 }
 
 export type AddedPlayer = { uid: string; userName: string; countryCode?: string; isGuest?: boolean }
@@ -33,8 +40,11 @@ export type TournamentAction =
   | { type: 'cancel' }
   /** Swaps with whoever is there, or moves the player forward to a place that is not decided yet. */
   | { type: 'assignSlot'; matchId: string; slotNum: 1 | 2; uid: string | null }
-  | { type: 'reportMatch'; matchId: string; winnerUid: string }
+  | { type: 'reportMatch'; matchId: string; winnerUid: string; score?: MatchScore | null }
   | { type: 'revertMatch'; matchId: string }
+  /** They lose every match they still have to play. */
+  | { type: 'disqualify'; uid: string }
+  | { type: 'bringBack'; uid: string }
 
 const NOT_STARTED: TournamentStatus[] = ['registration_open', 'seeding']
 const NOT_FINISHED: TournamentStatus[] = [...NOT_STARTED, 'in_progress', 'paused']
@@ -48,15 +58,19 @@ const makeRegistration = (player: AddedPlayer & { isMock?: boolean }): Tournamen
 })
 
 const buildBracket = ({ tournament, registrations }: TournamentView) =>
-  generateBracket(registrations.map(({ uid, userName }) => ({ uid, userName })), tournament.format).matches
+  generateBracket(registrations.map(({ uid, userName }) => ({ uid, userName })), tournament.format, tournament.poolSize).matches
 
-/** Changing the bracket type makes the bracket again, which would lose any results. */
-export const canChangeFormat = ({ tournament, matches }: TournamentView) =>
-  NOT_FINISHED.includes(tournament.status) && !matches.some(m => m.status === 'reported')
+/** Changing the bracket type or the pools makes the bracket again, which would lose any results. */
+export const canChangeFormat = ({ tournament, registrations, matches }: TournamentView) =>
+  NOT_FINISHED.includes(tournament.status) && !matches.some(m => m.status === 'reported') && getDisqualified(registrations).length === 0
+
+export const getDisqualified = (registrations: TournamentRegistration[]) =>
+  registrations.filter(r => r.isDisqualified).map(r => r.uid)
 
 /** Returns the tournament as it is after the action, or throws an error to show the user. */
 export function applyAction(view: TournamentView, action: TournamentAction): TournamentView {
   const { tournament, registrations, matches } = view
+  const out = getDisqualified(registrations)
 
   const requireStatus = (allowed: TournamentStatus[], message?: string) => {
     if (allowed.includes(tournament.status)) return
@@ -76,16 +90,25 @@ export function applyAction(view: TournamentView, action: TournamentAction): Tou
     if (registrations.length >= limit) throw new Error('This tournament is full')
   }
 
+  const withResult = (result: { matches: TournamentView['matches']; completed: boolean }): TournamentView => ({
+    ...(result.completed ? withTournament({ status: 'completed', completedAt: Date.now() }) : view),
+    matches: result.matches,
+  })
+  const withDisqualified = (uid: string, isDisqualified: boolean) =>
+    registrations.map(r => (r.uid === uid ? { ...r, isDisqualified } : r))
+
   switch (action.type) {
     case 'update': {
       const { details } = action
       if (details.name !== undefined && !details.name.trim()) throw new Error('A name is required')
       const max = details.maxParticipants
       if (max != null && !(max >= Math.max(2, registrations.length))) throw new Error('The player limit is too low')
+      if (details.bestOf !== undefined && !BEST_OF.includes(details.bestOf)) throw new Error('Unknown match length')
+      if (details.poolSize != null && !POOL_SIZES.includes(details.poolSize)) throw new Error('Unknown pool size')
       const next = withTournament(details)
       const { format } = next.tournament
-      if (format === tournament.format) return next
-      if (!canChangeFormat(view)) throw new Error('The bracket type cannot be changed once results are in')
+      if (format === tournament.format && (next.tournament.poolSize ?? null) === (tournament.poolSize ?? null)) return next
+      if (!canChangeFormat(view)) throw new Error('The bracket type and pools cannot be changed once results are in')
       if (registrations.length > MAX_PLAYERS[format]) throw new Error(`This format allows up to ${MAX_PLAYERS[format]} players`)
       return matches.length > 0 ? { ...next, matches: buildBracket(next) } : next
     }
@@ -154,20 +177,31 @@ export function applyAction(view: TournamentView, action: TournamentAction): Tou
       const player = action.uid ? registrations.find(r => r.uid === action.uid) : null
       if (player === undefined) throw new Error('Player not found')
       const canReport = tournament.status === 'in_progress'
-      return { ...view, matches: assignSlot(matches, action.matchId, action.slotNum, player, canReport).matches }
+      return { ...view, matches: assignSlot(matches, action.matchId, action.slotNum, player, canReport, out).matches }
     }
     case 'reportMatch': {
       requireStatus(['in_progress'], 'Results can only be reported while the tournament is in progress')
-      const result = advanceMatch(matches, action.matchId, action.winnerUid)
-      const after = result.completed ? withTournament({ status: 'completed', completedAt: Date.now() }) : view
-      return { ...after, matches: result.matches }
+      const match = matches.find(m => m.id === action.matchId)
+      const score = match ? checkScore(match, action.winnerUid, action.score, getBestOf(tournament, matches, match)) : null
+      const result = advanceMatch(matches, action.matchId, action.winnerUid, score, out)
+      return withResult(result)
     }
     case 'revertMatch': {
       requireStatus(['in_progress', 'paused', 'completed'], 'This result can no longer be changed')
-      const result = revertMatch(matches, action.matchId)
+      const result = revertMatch(matches, action.matchId, out)
       const reopened = result.wasFinal && tournament.status === 'completed'
       const after = reopened ? withTournament({ status: 'in_progress', completedAt: null }) : view
       return { ...after, matches: result.matches }
+    }
+    case 'disqualify':
+      requireStatus(['in_progress', 'paused'], 'Players can only be disqualified while the tournament is running')
+      return { ...withResult(disqualifyPlayer(matches, action.uid, out)), registrations: withDisqualified(action.uid, true) }
+    case 'bringBack': {
+      requireStatus(['in_progress', 'paused', 'completed'], 'This player can no longer be brought back')
+      const result = bringBackPlayer(matches, action.uid, out)
+      const reopened = tournament.status === 'completed' && !result.completed
+      const after = reopened ? withTournament({ status: 'in_progress', completedAt: null }) : view
+      return { ...after, matches: result.matches, registrations: withDisqualified(action.uid, false) }
     }
   }
 }

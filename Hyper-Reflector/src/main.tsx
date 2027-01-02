@@ -6,13 +6,14 @@ import "./state/syncSettings";
 
 const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
 
-const isStreamWindow = new URLSearchParams(window.location.search).get("window") === "stream";
+const windowName = new URLSearchParams(window.location.search).get("window");
 
-// Loaded separately, so the stream window doesn't start a second copy of the app.
-const loadPage = () =>
-  isStreamWindow
-    ? import("./components/stream/StreamWindow").then((page) => page.StreamWindow)
-    : import("./AppV2").then((page) => page.default);
+// Loaded separately, so the other windows don't start a second copy of the app.
+const loadPage = () => {
+  if (windowName === "stream") return import("./components/stream/StreamWindow").then((page) => page.StreamWindow);
+  if (windowName === "bracket") return import("./components/tournament/BracketWindow").then((page) => page.BracketWindow);
+  return import("./AppV2").then((page) => page.default);
+};
 
 void loadPage().then((Page) =>
   root.render(

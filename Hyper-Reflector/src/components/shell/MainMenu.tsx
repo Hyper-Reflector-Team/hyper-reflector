@@ -50,7 +50,7 @@ export function MainMenu({ currentPage, onNavigate, pages, onSignIn, children }:
         label={t('nav.menu')}
         active={currentPage}
         onChange={onNavigate}
-        itemWidth={MENU_ITEM_WIDTH}
+        itemWidth={`minmax(max-content, ${MENU_ITEM_WIDTH})`}
         items={items.map(({ id, labelKey }) => ({ id, label: t(labelKey) }))}
       />
       <Spacer />

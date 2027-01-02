@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "bracket",
+  "description": "Capability for the window that shows only a bracket",
+  "windows": [
+    "bracket"
+  ],
+  "permissions": [
+    "core:event:default"
+  ]
+}

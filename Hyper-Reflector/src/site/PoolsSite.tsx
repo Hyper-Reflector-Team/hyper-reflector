@@ -7,6 +7,7 @@ import { TournamentList } from '../components/tournament/TournamentList'
 import { createOnlineTournaments } from '../tournaments/onlineTournaments'
 import { Button, Modal, Row, Stack, Text, TiledBackground } from '../ui'
 import { auth, leave, signIn } from './auth'
+import { BracketPage } from './BracketPage'
 import { usePageRefresh } from './usePageRefresh'
 
 const REFRESH_MS = 15_000
@@ -16,6 +17,13 @@ const tournaments = createOnlineTournaments({
   apiUrl: import.meta.env.VITE_SITE_API_URL || 'https://server.hyper-reflector.com',
   getIdToken: async () => auth.currentUser?.getIdToken(),
 })
+
+const isBracketWindow = new URLSearchParams(window.location.search).has('bracket')
+
+async function popOut(id: string) {
+  const address = `?t=${encodeURIComponent(id)}&bracket`
+  if (!window.open(address, 'pools-bracket', 'popup,width=1100,height=750')) throw new Error('The browser blocked the window')
+}
 
 const idFromUrl = () => new URLSearchParams(window.location.search).get('t')
 
@@ -43,6 +51,10 @@ export function PoolsSite() {
   }
   const openSignIn = uid ? undefined : () => setSignInOpen(true)
 
+  if (isBracketWindow && selectedId) {
+    return <BracketPage source={tournaments} tournamentId={selectedId} currentUid={uid} refreshSignal={refresh} />
+  }
+
   return (
     <TiledBackground>
       <Stack gap="none" style={{ height: '100%' }}>
@@ -65,6 +77,7 @@ export function PoolsSite() {
               currentUid={uid}
               refreshSignal={refresh}
               onBack={() => open(null)}
+              onPopOut={() => popOut(selectedId)}
               onNeedSignIn={openSignIn}
             />
           ) : (

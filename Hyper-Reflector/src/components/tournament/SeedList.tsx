@@ -11,6 +11,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { GripVertical, X } from 'lucide-react'
 import type { TournamentRegistration } from '../../types'
 import { Badge, IconButton, Input, PlayerRow, Row, Stack, Text } from '../../ui'
+import { useProfileLink } from './ProfileLinks'
 
 export const DragHandle = styled(GripVertical)`
   flex-shrink: 0;
@@ -46,6 +47,7 @@ function SeedRow({ player, seed, editable, onMove, onRemove }: SeedRowProps) {
     id: player.uid,
     disabled: !editable,
   })
+  const openProfile = useProfileLink(player.uid)
   const hasRating = !player.isMock && !player.isGuest && player.accountElo !== null
 
   return (
@@ -91,7 +93,7 @@ function SeedRow({ player, seed, editable, onMove, onRemove }: SeedRowProps) {
           <Text tone="muted" style={{ width: '3ch', textAlign: 'right' }}>{seed}</Text>
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <PlayerRow name={player.userName} country={player.countryCode}>
+          <PlayerRow name={player.userName} country={player.countryCode} onOpen={openProfile}>
             {player.isMock && <Badge>{t('tournamentPage.mockLabel')}</Badge>}
             {hasRating && <Text size="sm" tone="muted">{player.accountElo}</Text>}
             {editable && (

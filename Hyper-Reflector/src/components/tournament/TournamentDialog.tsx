@@ -2,18 +2,14 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEFAULT_GAME_ROM } from '../../games'
 import type { Tournament, TournamentFormat } from '../../types'
-import { Button, ErrorText, Field, Grid, Input, Modal, Select, Spinner, Stack } from '../../ui'
-import {
-  COMMON_TIMEZONES, detectBrowserTimezone, getUtcOffsetLabel, utcInstantToZonedInputs, zonedTimeToUtcIso,
-} from '../../utils/timezone'
-import { MAX_PLAYERS } from '../../tournaments/bracketEngine'
+import { Button, ErrorText, Field, Grid, Input, Modal, Row, Select, Spinner, Stack, TextArea } from '../../ui'
+import { detectBrowserTimezone, utcInstantToZonedInputs, zonedTimeToUtcIso } from '../../utils/timezone'
+import { BEST_OF, MAX_PLAYERS, POOL_SIZES } from '../../tournaments/bracketEngine'
+import { MAX_STREAMS, cleanStreamLink } from '../../tournaments/streamLinks'
 import type { NewTournament } from '../../tournaments/tournamentSource'
 import { GameSelect } from '../GameSelect'
-import { FORMATS, FORMAT_LABELS } from './formats'
-
-const pad = (n: number) => String(n).padStart(2, '0')
-const toDateInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-const toTimeInput = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
+import { FORMATS, FORMAT_LABELS, bestOfLabel, describePools } from './formats'
+import { StartPicker } from './StartPicker'
 
 type TournamentDialogProps = {
   /** Set to edit this tournament. Leave out to create one. */
@@ -37,6 +33,10 @@ export function TournamentDialog({ tournament, registrationCount = 0, formatLock
       gameName: tournament?.gameName ?? DEFAULT_GAME_ROM,
       format: tournament?.format ?? ('single-elim' as TournamentFormat),
       maxParticipants: tournament?.maxParticipants != null ? String(tournament.maxParticipants) : '',
+      bestOf: tournament?.bestOf ?? 1,
+      finalsBestOf: tournament?.finalsBestOf ?? null,
+      poolSize: tournament?.poolSize ?? null,
+      streams: tournament?.streams?.join('\n') ?? '',
       date: start?.date ?? '',
       time: start?.time ?? '',
       timezone,
@@ -48,14 +48,16 @@ export function TournamentDialog({ tournament, registrationCount = 0, formatLock
 
   const update = (changes: Partial<typeof form>) => setForm((prev) => ({ ...prev, ...changes }))
 
-  const now = new Date()
-  const today = toDateInput(now)
   const mustStartLater = !tournament || tournament.status === 'registration_open'
-  const timezones = COMMON_TIMEZONES.some((z) => z.id === form.timezone)
-    ? COMMON_TIMEZONES
-    : [{ id: form.timezone, label: form.timezone }, ...COMMON_TIMEZONES]
+  const startDate = form.date && form.time ? zonedTimeToUtcIso(form.date, form.time, form.timezone) : null
+  const startChanged = !tournament?.startDate || (['date', 'time', 'timezone'] as const).some((key) => form[key] !== initial[key])
+  const startsInPast = !!startDate && mustStartLater && startChanged && Date.parse(startDate) < Date.now()
 
-  const remakesBracket = !!tournament && tournament.status !== 'registration_open' && form.format !== tournament.format
+  const wasMade = !!tournament && tournament.status !== 'registration_open'
+  const remakesBracket = wasMade && form.format !== tournament.format
+  const poolHint = form.format === 'round-robin' ? t('tournamentPage.noPoolsRoundRobin')
+    : formatLocked ? t('tournamentPage.poolsLocked')
+    : describePools(t, form.format, form.poolSize, registrationCount || parseInt(form.maxParticipants, 10) || 0)
   const formatHint = formatLocked
     ? t('tournamentPage.formatLocked')
     : remakesBracket && t('tournamentPage.formatRemakesBracket')
@@ -73,10 +75,15 @@ export function TournamentDialog({ tournament, registrationCount = 0, formatLock
       return setError(t('tournamentPage.maxParticipantsRange', { max: MAX_PLAYERS[form.format] }))
     }
 
-    const startDate = form.date ? zonedTimeToUtcIso(form.date, form.time || '00:00', form.timezone) : null
-    if (startDate && mustStartLater && new Date(startDate).getTime() < Date.now()) {
-      return setError(t('tournamentPage.startDateInPast'))
+    if (startsInPast) return setError(t('tournamentPage.startDateInPast'))
+
+    const streams: string[] = []
+    for (const text of form.streams.split(/\s+/).filter(Boolean)) {
+      const link = cleanStreamLink(text)
+      if (!link) return setError(t('tournamentPage.streamNotKnown', { link: text }))
+      if (!streams.includes(link)) streams.push(link)
     }
+    if (streams.length > MAX_STREAMS) return setError(t('tournamentPage.tooManyStreams', { max: MAX_STREAMS }))
 
     setSubmitting(true)
     setError(null)
@@ -86,8 +93,12 @@ export function TournamentDialog({ tournament, registrationCount = 0, formatLock
       gameName: form.gameName,
       format: form.format,
       maxParticipants,
-      startDate,
+      startDate: startChanged ? startDate : tournament?.startDate ?? null,
       timezone: startDate ? form.timezone : null,
+      bestOf: form.bestOf,
+      finalsBestOf: form.format === 'round-robin' ? null : form.finalsBestOf,
+      poolSize: form.format === 'round-robin' ? null : form.poolSize,
+      streams,
     })
     setSubmitting(false)
     if (typeof result === 'string') setError(result)
@@ -101,17 +112,19 @@ export function TournamentDialog({ tournament, registrationCount = 0, formatLock
       onClose={onClose}
       busy={submitting}
       footer={
-        <>
-          <Button type="button" block disabled={submitting} onClick={onClose}>{t('tournamentPage.cancel')}</Button>
-          <Button type="button" variant="primary" block disabled={submitting} onClick={() => void handleSubmit()}>
-            {submitting && <Spinner size={14} inline />}
-            {tournament ? t('tournamentPage.save') : t('tournamentPage.create')}
-          </Button>
-        </>
+        <Stack style={{ flex: 1, minWidth: 0 }}>
+          <ErrorText>{error}</ErrorText>
+          <Row>
+            <Button type="button" block disabled={submitting} onClick={onClose}>{t('tournamentPage.cancel')}</Button>
+            <Button type="button" variant="primary" block disabled={submitting} onClick={() => void handleSubmit()}>
+              {submitting && <Spinner size={14} inline />}
+              {tournament ? t('tournamentPage.save') : t('tournamentPage.create')}
+            </Button>
+          </Row>
+        </Stack>
       }
     >
       <Stack gap="md">
-        <ErrorText>{error}</ErrorText>
         <Field label={t('tournamentPage.name')}>
           <Input
             data-autofocus
@@ -140,41 +153,61 @@ export function TournamentDialog({ tournament, registrationCount = 0, formatLock
             </Select>
           </Field>
         </Grid>
-        <Field
-          label={t('tournamentPage.maxParticipants')}
-          hint={form.format === 'round-robin' && t('tournamentPage.roundRobinLimit', { max: MAX_PLAYERS['round-robin'] })}
-        >
-          <Input
-            type="number"
-            min={tournament ? registrationCount : 2}
-            max={MAX_PLAYERS[form.format]}
-            value={form.maxParticipants}
-            onChange={(e) => update({ maxParticipants: e.target.value })}
-          />
-        </Field>
         <Grid columns="1fr 1fr">
-          <Field label={t('tournamentPage.startDate')}>
-            <Input
-              type="date"
-              value={form.date}
-              min={mustStartLater ? today : undefined}
-              onChange={(e) => { update({ date: e.target.value }); setError(null) }}
-            />
+          <Field label={t('tournamentPage.matchLength')}>
+            <Select value={form.bestOf} onChange={(e) => update({ bestOf: Number(e.target.value) })}>
+              {BEST_OF.map((games) => <option key={games} value={games}>{bestOfLabel(t, games)}</option>)}
+            </Select>
           </Field>
-          <Field label={t('tournamentPage.startTime')}>
-            <Input
-              type="time"
-              value={form.time}
-              min={!tournament && form.date === today ? toTimeInput(now) : undefined}
-              disabled={!form.date}
-              onChange={(e) => { update({ time: e.target.value }); setError(null) }}
-            />
+          <Field label={t('tournamentPage.finalsLength')}>
+            <Select
+              value={form.format === 'round-robin' ? '' : form.finalsBestOf ?? ''}
+              disabled={form.format === 'round-robin'}
+              onChange={(e) => update({ finalsBestOf: Number(e.target.value) || null })}
+            >
+              <option value="">{t('tournamentPage.sameLength')}</option>
+              {BEST_OF.map((games) => <option key={games} value={games}>{bestOfLabel(t, games)}</option>)}
+            </Select>
           </Field>
         </Grid>
-        <Field label={t('tournamentPage.timezone')}>
-          <Select value={form.timezone} disabled={!form.date} onChange={(e) => update({ timezone: e.target.value })}>
-            {timezones.map((z) => <option key={z.id} value={z.id}>{z.label} ({getUtcOffsetLabel(z.id)})</option>)}
-          </Select>
+        <Grid columns="1fr 1fr">
+          <Field
+            label={t('tournamentPage.maxParticipants')}
+            hint={form.format === 'round-robin' && t('tournamentPage.roundRobinLimit', { max: MAX_PLAYERS['round-robin'] })}
+          >
+            <Input
+              type="number"
+              min={tournament ? registrationCount : 2}
+              max={MAX_PLAYERS[form.format]}
+              value={form.maxParticipants}
+              onChange={(e) => update({ maxParticipants: e.target.value })}
+            />
+          </Field>
+          <Field label={t('tournamentPage.pools')} hint={poolHint}>
+            <Select
+              value={form.format === 'round-robin' ? '' : form.poolSize ?? ''}
+              disabled={formatLocked || form.format === 'round-robin'}
+              onChange={(e) => update({ poolSize: Number(e.target.value) || null })}
+            >
+              <option value="">{t('tournamentPage.noPools')}</option>
+              {POOL_SIZES.map((size) => <option key={size} value={size}>{t('tournamentPage.poolsUpTo', { count: size })}</option>)}
+            </Select>
+          </Field>
+        </Grid>
+        <StartPicker
+          value={form}
+          onChange={(changes) => { update(changes); setError(null) }}
+          futureOnly={mustStartLater}
+          error={startsInPast && t('tournamentPage.startDateInPast')}
+        />
+        <Field label={t('tournamentPage.streamLinks')} hint={t('tournamentPage.streamLinksHint', { max: MAX_STREAMS })}>
+          <TextArea
+            rows={2}
+            value={form.streams}
+            placeholder="https://www.twitch.tv/..."
+            style={{ minHeight: 56 }}
+            onChange={(e) => update({ streams: e.target.value })}
+          />
         </Field>
       </Stack>
     </Modal>

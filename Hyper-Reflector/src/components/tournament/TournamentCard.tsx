@@ -5,6 +5,7 @@ import type { Tournament } from '../../types'
 import { Badge, ListButton, Text, type Tone } from '../../ui'
 import { formatViewerLocal } from '../../utils/timezone'
 import { FORMAT_LABELS } from './formats'
+import { PlayerCount } from './PlayerCount'
 
 export const STATUS: Record<Tournament['status'], { key: string; tone: Tone }> = {
   registration_open: { key: 'tournamentPage.statusRegistrationOpen', tone: 'accent' },
@@ -26,23 +27,20 @@ type TournamentCardProps = { tournament: Tournament; onClick: () => void }
 export function TournamentCard({ tournament, onClick }: TournamentCardProps) {
   const { t } = useTranslation()
   const status = STATUS[tournament.status]
-  const count = tournament.registrationCount ?? 0
   const details = [
     t(FORMAT_LABELS[tournament.format]),
     getGameName(tournament.gameName ?? undefined),
-    tournament.maxParticipants
-      ? t('tournamentPage.registeredCountMax', { count, max: tournament.maxParticipants })
-      : t('tournamentPage.registeredCount', { count }),
     tournament.startDate && t('tournamentPage.startsOn', { date: formatViewerLocal(tournament.startDate) }),
   ].filter(Boolean)
 
   return (
     <Card type="button" onClick={onClick}>
-      <div style={{ minWidth: 0 }}>
-        <Text as="div" bold truncate>{tournament.name}</Text>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <Text as="div" size="xl" bold truncate style={{ lineHeight: 1.3 }}>{tournament.name}</Text>
         <Text as="div" size="sm" tone="muted">{details.join(' · ')}</Text>
       </div>
       <Badge tone={status.tone}>{t(status.key)}</Badge>
+      <PlayerCount count={tournament.registrationCount ?? 0} max={tournament.maxParticipants} />
     </Card>
   )
 }

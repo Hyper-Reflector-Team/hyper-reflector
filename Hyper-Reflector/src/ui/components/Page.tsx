@@ -47,6 +47,8 @@ const Content = styled.div`
 
 type PageHeaderProps = {
   title: string
+  /** For a page about one thing, such as a tournament. */
+  largeTitle?: boolean
   /** Sits beside the title, such as a status or an edit button. */
   titleExtra?: ReactNode
   onBack?: () => void
@@ -55,7 +57,7 @@ type PageHeaderProps = {
   children?: ReactNode
 }
 
-export function PageHeader({ title, titleExtra, onBack, backLabel, children }: PageHeaderProps) {
+export function PageHeader({ title, largeTitle, titleExtra, onBack, backLabel, children }: PageHeaderProps) {
   return (
     <HeaderSlot>
       <HeaderRow wrap justify="space-between">
@@ -65,7 +67,7 @@ export function PageHeader({ title, titleExtra, onBack, backLabel, children }: P
               <ArrowLeft size={16} />
             </IconButton>
           )}
-          <Heading as="h1">{title}</Heading>
+          <Heading as="h1" large={largeTitle}>{title}</Heading>
           {titleExtra}
         </Row>
         {children && <Row wrap>{children}</Row>}

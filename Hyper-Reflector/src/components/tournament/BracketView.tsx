@@ -1,64 +1,36 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import {
-  DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, useDroppable, useSensor, useSensors,
-  type DragEndEvent,
+  DndContext, DragOverlay, MeasuringStrategy, PointerSensor, pointerWithin, useSensor, useSensors,
+  type DragEndEvent, type DragOverEvent,
 } from '@dnd-kit/core'
-import { Check } from 'lucide-react'
-import { assignSlot, getPlacements, hasPlayed, isStillIn, revertMatch } from '../../tournaments/bracketEngine'
-import type { Tournament, TournamentMatch, TournamentMatchSlot, TournamentRegistration } from '../../types'
-import { Button, Heading, IconButton, Panel, Row, Select, Stack, Text, ownProps } from '../../ui'
-import { DragHandle } from './SeedList'
+import { getBestOf, getPlacements, isStillIn } from '../../tournaments/bracketEngine'
+import { findCurrentMatch, getPools } from '../../tournaments/pools'
+import type { MatchScore } from '../../types'
+import { Button, ErrorText, Panel, Row, Stack, Text } from '../../ui'
+import { BracketCanvas, type BracketTarget } from './BracketCanvas'
+import { FindPlayer } from './FindPlayer'
+import { includesPlayer, type BracketInfo } from './MatchCell'
+import { PlacementsButton } from './PlacementsButton'
+import { PopOutButton } from './PopOutButton'
+import { PoolsOverview } from './PoolsOverview'
+import { PlayerLink } from './ProfileLinks'
+import { ScoreDialog } from './ScoreDialog'
+import { StageTabs, type Stage } from './StageTabs'
 import { StandingsTable } from './StandingsTable'
 
-type BracketViewProps = {
-  tournament: Tournament
-  matches: TournamentMatch[]
-  /** Best seed first. */
-  registrations: TournamentRegistration[]
-  isOrganizer: boolean
-  onReportWinner: (matchId: string, winnerUid: string) => void
-  onAssignSlot: (matchId: string, slotNum: 1 | 2, uid: string | null) => void
-  onRevertMatch: (matchId: string) => void
+type BracketViewProps = Omit<BracketInfo, 'seeds' | 'movable' | 'draggedUid' | 'onEnterResult'> & {
+  onReportWinner: (matchId: string, winnerUid: string, score: MatchScore | null) => void
+  /** Something that went wrong, shown where it can be seen in full view. */
+  problem: string | null
+  /** Takes all the space there is, in a window of its own. */
+  fill?: boolean
+  onPopOut?: () => void
 }
 
-type MatchListProps = BracketViewProps & {
-  seeds: Map<string, number>
-  /** Players the organizer can still move. */
-  movable: TournamentRegistration[]
-  draggedUid: string | null
-}
-
-function canRevert(match: TournamentMatch, matches: TournamentMatch[]) {
-  if (match.status !== 'reported') return false
-  try {
-    revertMatch(matches, match.id)
-    return true
-  } catch {
-    return false
-  }
-}
-
-function groupByRound(matches: TournamentMatch[]) {
-  const rounds = new Map<number, TournamentMatch[]>()
-  for (const match of matches) rounds.set(match.round, [...(rounds.get(match.round) ?? []), match])
-  for (const round of rounds.values()) round.sort((a, b) => a.matchIndex - b.matchIndex)
-  return [...rounds.entries()].sort(([a], [b]) => a - b).map(([, round]) => round)
-}
-
-const MatchCard = styled(Panel)`
-  flex-shrink: 0;
-  width: 220px;
-  border-radius: ${({ theme }) => theme.radius.md};
-`
-
-const SlotLine = styled('div', ownProps('isTarget'))<{ isTarget?: boolean }>`
-  background: ${({ theme, isTarget }) => (isTarget ? theme.colors.raisedHover : 'transparent')};
-  box-shadow: ${({ theme, isTarget }) => (isTarget ? `inset 0 0 0 2px ${theme.colors.accent}` : 'none')};
-
-  & + & { border-top: 1px solid ${({ theme }) => theme.colors.border}; }
-`
+/** How long a player is held over a tab before it opens. */
+const OPEN_TAB_MS = 400
 
 const DragPreview = styled(Panel)`
   width: max-content;
@@ -68,142 +40,9 @@ const DragPreview = styled(Panel)`
   cursor: grabbing;
 `
 
-function SlotName({ slot, isWinner, seed }: { slot: TournamentMatchSlot | null; isWinner?: boolean; seed?: number }) {
-  const { t } = useTranslation()
-  return (
-    <>
-      {seed && <Text size="xs" tone="muted" style={{ minWidth: '2ch', textAlign: 'right' }}>{seed}</Text>}
-      <Text truncate size="sm" bold={isWinner} tone={isWinner ? 'accent' : slot?.uid ? 'text' : 'muted'}>
-        {!slot ? '—' : slot.isBye ? t('tournamentPage.bye') : slot.userName}
-      </Text>
-    </>
-  )
-}
-
-type SlotProps = MatchListProps & { match: TournamentMatch; slotNum: 1 | 2 }
-
-function MatchSlot({
-  match, slotNum, tournament, matches, registrations, isOrganizer, seeds, movable, draggedUid, onReportWinner, onAssignSlot,
-}: SlotProps) {
-  const { t } = useTranslation()
-  const slot = slotNum === 1 ? match.slot1 : match.slot2
-  const uid = slot?.uid ?? null
-  const isFirstRound = match.bracketType === 'winners' && match.round === 1
-  const byeIsOver = match.status === 'bye' && !!match.winnerUid && hasPlayed(matches, match.winnerUid)
-  const isOpen = movable.length > 0 && match.status !== 'reported' && !byeIsOver && match.bracketType !== 'round-robin'
-  const canMove = isOpen && !!uid
-  const canReport = isOrganizer && tournament.status === 'in_progress' && match.status === 'ready' && !!uid
-
-  const id = `${match.id}/${slotNum}`
-  const drag = useDraggable({ id, data: { uid }, disabled: !canMove })
-  const drop = useDroppable({ id, data: { matchId: match.id, slotNum }, disabled: !isOpen })
-  const isTarget = useMemo(() => {
-    const player = drop.isOver && draggedUid !== uid && registrations.find((r) => r.uid === draggedUid)
-    if (!player) return false
-    try {
-      assignSlot(matches, match.id, slotNum, player, tournament.status === 'in_progress')
-      return true
-    } catch {
-      return false
-    }
-  }, [drop.isOver, draggedUid, uid, registrations, matches, match.id, slotNum, tournament.status])
-
-  const reportLabel = t('tournamentPage.reportAsWinner', { name: slot?.userName ?? '' })
-
-  return (
-    <SlotLine ref={drop.setNodeRef} isTarget={isTarget} data-place={id} data-slot={slot?.userName ?? ''}>
-      <Row gap="xs" pad="xs" style={{ minHeight: 34, opacity: drag.isDragging ? 0.4 : 1 }}>
-        {canMove && (
-          <DragHandle
-            ref={(node) => drag.setNodeRef(node as unknown as HTMLElement | null)}
-            size={14}
-            aria-hidden
-            {...drag.listeners}
-          />
-        )}
-        {canMove || (isOpen && isFirstRound && !!slot) ? (
-          <Select
-            aria-label={t('tournamentPage.playerName')}
-            value={uid ?? ''}
-            onChange={(e) => onAssignSlot(match.id, slotNum, e.target.value || null)}
-            style={{ height: 26 }}
-          >
-            {(isFirstRound || !uid) && <option value="">{t('tournamentPage.bye')}</option>}
-            {movable.map((r) => <option key={r.uid} value={r.uid}>{r.userName}</option>)}
-          </Select>
-        ) : (
-          <Row grow pad="none" style={{ paddingInline: 4 }}>
-            <SlotName slot={slot} isWinner={!!uid && match.winnerUid === uid} seed={uid ? seeds.get(uid) : undefined} />
-          </Row>
-        )}
-        {canReport && (
-          <IconButton
-            type="button"
-            size="sm"
-            variant="primary"
-            title={reportLabel}
-            aria-label={reportLabel}
-            onClick={() => onReportWinner(match.id, uid)}
-          >
-            <Check size={13} />
-          </IconButton>
-        )}
-      </Row>
-    </SlotLine>
-  )
-}
-
-function MatchCell(props: MatchListProps & { match: TournamentMatch }) {
-  const { t } = useTranslation()
-  const { match, matches, isOrganizer, onRevertMatch } = props
-  const revertible = useMemo(() => isOrganizer && canRevert(match, matches), [isOrganizer, match, matches])
-  return (
-    <MatchCard data-match={match.id}>
-      <MatchSlot {...props} slotNum={1} />
-      <MatchSlot {...props} slotNum={2} />
-      {revertible && (
-        <Button type="button" size="sm" variant="ghost" onClick={() => onRevertMatch(match.id)}>
-          {t('tournamentPage.editResult')}
-        </Button>
-      )}
-    </MatchCard>
-  )
-}
-
-const Rounds = styled.div`
-  display: flex;
-  gap: ${({ theme }) => theme.space.lg};
-  overflow-x: auto;
-  padding-bottom: ${({ theme }) => theme.space.sm};
-`
-
-/** Each round is a column of matches, from left to right. */
-function BracketColumns({ title, rounds, ...list }: MatchListProps & { title: string; rounds: TournamentMatch[][] }) {
-  const { t } = useTranslation()
-  if (rounds.length === 0) return null
-  const isRoundRobin = rounds[0][0].bracketType === 'round-robin'
-  return (
-    <Stack>
-      <Heading>{title}</Heading>
-      <Rounds>
-        {rounds.map((round) => (
-          <Stack key={round[0].id} style={{ flexShrink: 0 }}>
-            {rounds.length > 1 && (
-              <Text size="sm" tone="muted">{t('tournamentPage.round', { number: round[0].round })}</Text>
-            )}
-            <Stack gap="md" justify={isRoundRobin ? 'start' : 'center'} style={{ flex: 1 }}>
-              {round.map((match) => <MatchCell key={match.id} match={match} {...list} />)}
-            </Stack>
-          </Stack>
-        ))}
-      </Rounds>
-    </Stack>
-  )
-}
-
 export function BracketView(props: BracketViewProps) {
   const { t } = useTranslation()
-  const { tournament, matches, registrations, isOrganizer, onAssignSlot } = props
+  const { tournament, matches, registrations, isOrganizer, currentUid, problem, fill, onPopOut, onAssignSlot, onReportWinner } = props
   const [draggedUid, setDraggedUid] = useState<string | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
@@ -213,61 +52,172 @@ export function BracketView(props: BracketViewProps) {
     ? registrations.filter(({ uid }) => isStillIn(matches, uid) || !inBracket.has(uid))
     : []
   const seeds = new Map(registrations.map((r, i) => [r.uid, i + 1] as const).filter(([uid]) => inBracket.has(uid)))
-  const list = { ...props, movable, seeds, draggedUid }
 
-  const ofType = (type: TournamentMatch['bracketType']) => groupByRound(matches.filter((m) => m.bracketType === type))
-  const grandFinals = ofType('grand-finals')
-  const nameOf = (uid: string | null) => registrations.find((r) => r.uid === uid)?.userName ?? ''
+  const [result, setResult] = useState<{ matchId: string; winnerUid: string } | null>(null)
+  // Another window or organizer can change the match while its score is being entered.
+  const resultMatch = result && isOrganizer && tournament.status === 'in_progress'
+    ? matches.find((m) => m.id === result.matchId && m.status === 'ready' && includesPlayer(m, result.winnerUid))
+    : undefined
+  const info: BracketInfo = {
+    ...props, movable, seeds, draggedUid, onEnterResult: (matchId, winnerUid) => setResult({ matchId, winnerUid }),
+  }
+
+  const nameOf = (uid: string) => registrations.find((r) => r.uid === uid)?.userName ?? ''
   const champions =
     tournament.status === 'completed'
-      ? getPlacements(matches).filter((p) => p.placement === 1).map((p) => nameOf(p.uid))
+      ? getPlacements(matches).filter((p) => p.placement === 1).map((p) => p.uid)
       : []
 
-  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+  const myMatch = tournament.status === 'in_progress'
+    ? matches.find((m) => m.status === 'ready' && includesPlayer(m, currentUid))
+    : undefined
+  const opponent = (myMatch?.slot1?.uid === currentUid ? myMatch?.slot2 : myMatch?.slot1)?.userName
+
+  const pools = useMemo(() => getPools(matches), [matches])
+  const finals = useMemo(() => matches.filter((m) => m.pool == null), [matches])
+  const [pickedStage, setPickedStage] = useState<Stage>('overview')
+  const [target, setTarget] = useState<BracketTarget | null>(null)
+  const isOverTab = useRef(false)
+  const openTab = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  // Changing the pool size can remove the one that is open.
+  const openPool = typeof pickedStage === 'number' ? pools[pickedStage] : undefined
+  const stage: Stage = pools.length === 0 ? 'finals' : typeof pickedStage === 'number' && !openPool ? 'overview' : pickedStage
+  const shown = openPool?.matches ?? finals
+  const openStage = (next: Stage) => {
+    setTarget(null)
+    setPickedStage(next)
+  }
+  const showMatch = (next: BracketTarget) => {
+    setPickedStage(matches.find((m) => m.id === next.matchId)?.pool ?? 'finals')
+    setTarget(next)
+  }
+
+  const poolTitle = (index: number) => t('tournamentPage.poolNamed', { name: pools[index]?.name })
+  const title =
+    tournament.format === 'round-robin' ? t('tournamentPage.matches')
+    : openPool ? poolTitle(openPool.index)
+    : t(pools.length ? 'tournamentPage.finalsTab' : 'tournamentPage.bracket')
+  const tabs = pools.length > 0 && <StageTabs pools={pools} active={stage} onChange={openStage} />
+  const myMatchLine = myMatch && (
+    <Row>
+      <Text bold>
+        {t('tournamentPage.yourMatch', { name: opponent })}
+        {myMatch.pool != null && ` (${poolTitle(myMatch.pool)})`}
+      </Text>
+      <Button type="button" variant="link" onClick={() => showMatch({ matchId: myMatch.id })}>
+        {t('tournamentPage.showMatch')}
+      </Button>
+    </Row>
+  )
+
+  const endDrag = () => {
+    clearTimeout(openTab.current)
+    isOverTab.current = false
     setDraggedUid(null)
-    const target = over?.data.current
-    if (target && over.id !== active.id) onAssignSlot(target.matchId, target.slotNum, active.data.current?.uid)
+  }
+  const handleDragOver = ({ over }: DragOverEvent) => {
+    clearTimeout(openTab.current)
+    const next: Stage | undefined = over?.data.current?.stage
+    isOverTab.current = next !== undefined
+    if (next !== undefined && next !== stage) openTab.current = setTimeout(() => openStage(next), OPEN_TAB_MS)
+  }
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    endDrag()
+    const place = over?.data.current
+    // The player's own card is gone after changing tabs, so what it said about them may be too.
+    if (place?.matchId && draggedUid && over!.id !== active.id) onAssignSlot(place.matchId, place.slotNum, draggedUid)
   }
 
   return (
     <DndContext
       sensors={sensors}
       collisionDetection={pointerWithin}
+      // Scrolling would move the tab away from the player held over it.
+      autoScroll={{ canScroll: () => !isOverTab.current }}
+      // The places move when the bracket is moved during a drag.
+      measuring={{ droppable: { strategy: MeasuringStrategy.Always, frequency: 100 } }}
       onDragStart={({ active }) => setDraggedUid(active.data.current?.uid ?? null)}
-      onDragCancel={() => setDraggedUid(null)}
+      onDragOver={handleDragOver}
+      onDragCancel={endDrag}
       onDragEnd={handleDragEnd}
     >
-      <Stack gap="xl">
+      <Stack gap={fill ? 'none' : 'md'} style={fill ? { height: '100%' } : undefined}>
         {champions.length > 0 && (
           <Panel>
-            <Row pad="lg" wrap>
-              <Text tone="muted">{t(champions.length > 1 ? 'tournamentPage.sharedFirst' : 'tournamentPage.champion')}</Text>
-              <Text size="lg" bold tone="accent">{champions.join(', ')}</Text>
+            <Row pad="lg" wrap justify="space-between">
+              <Row wrap>
+                <Text tone="muted">{t(champions.length > 1 ? 'tournamentPage.sharedFirst' : 'tournamentPage.champion')}</Text>
+                {champions.map((uid) => <PlayerLink key={uid} uid={uid} name={nameOf(uid)} size="lg" bold tone="accent" />)}
+              </Row>
+              <PlacementsButton matches={matches} />
             </Row>
           </Panel>
         )}
         {tournament.format === 'round-robin' && (
-          <Stack>
-            <Heading>{t('tournamentPage.standings')}</Heading>
-            <StandingsTable matches={matches} />
-          </Stack>
+          <div style={fill ? { maxHeight: '45%', overflowY: 'auto', flexShrink: 0 } : undefined}>
+            <StandingsTable title={t('tournamentPage.standings')} matches={matches} />
+          </div>
         )}
-        {tournament.format !== 'round-robin' && movable.length > 1 && (
-          <Text as="p" size="sm" tone="muted">{t('tournamentPage.swapHint')}</Text>
+        {stage === 'overview' ? (
+          <PoolsOverview
+            pools={pools}
+            finals={finals}
+            currentUid={currentUid}
+            fill={fill}
+            actions={
+              <>
+                <FindPlayer players={registrations} onFind={(uid) => {
+                  const match = findCurrentMatch(matches, uid)
+                  if (match) showMatch({ matchId: match.id, uid: uid! })
+                }} />
+                {tournament.status !== 'completed' && <PlacementsButton size="sm" matches={matches} />}
+                {onPopOut && <PopOutButton onClick={onPopOut} />}
+              </>
+            }
+            header={<>{tabs}{myMatchLine}</>}
+            onOpenPool={openStage}
+            onOpenFinals={() => openStage('finals')}
+          />
+        ) : (
+          <BracketCanvas
+            title={title}
+            info={info}
+            shown={shown}
+            fill={fill}
+            onPopOut={onPopOut}
+            target={target}
+            onShowMatch={showMatch}
+            fullHeader={problem && <ErrorText>{problem}</ErrorText>}
+            header={
+              <>
+                {tabs}
+                {myMatchLine}
+                <Text as="p" size="sm" tone="muted">
+                  {typeof stage === 'number' &&
+                    `${t(tournament.format === 'double-elim' ? 'tournamentPage.poolHintDouble' : 'tournamentPage.poolHintSingle')} `}
+                  {tournament.format !== 'round-robin' && movable.length > 1 &&
+                    `${t(pools.length ? 'tournamentPage.swapHintPools' : 'tournamentPage.swapHint')} `}
+                  {t('tournamentPage.panHint')}
+                </Text>
+              </>
+            }
+          />
         )}
-        <BracketColumns {...list} title={t('tournamentPage.matches')} rounds={ofType('round-robin')} />
-        <BracketColumns
-          {...list}
-          title={t(tournament.format === 'double-elim' ? 'tournamentPage.winnersBracket' : 'tournamentPage.bracket')}
-          rounds={ofType('winners')}
-        />
-        <BracketColumns {...list} title={t('tournamentPage.losersBracket')} rounds={ofType('losers')} />
-        <BracketColumns
-          {...list}
-          title={grandFinals.length > 1 ? t('tournamentPage.grandFinalsReset') : t('tournamentPage.grandFinals')}
-          rounds={grandFinals}
-        />
       </Stack>
+      {result && resultMatch && (
+        <ScoreDialog
+          key={`${resultMatch.slot1?.uid}/${resultMatch.slot2?.uid}`}
+          match={resultMatch}
+          bestOf={getBestOf(tournament, matches, resultMatch)}
+          winnerUid={result.winnerUid}
+          onSave={(winnerUid, score) => {
+            setResult(null)
+            onReportWinner(resultMatch.id, winnerUid, score)
+          }}
+          onClose={() => setResult(null)}
+        />
+      )}
       <DragOverlay dropAnimation={null}>
         {draggedUid && <DragPreview>{nameOf(draggedUid)}</DragPreview>}
       </DragOverlay>

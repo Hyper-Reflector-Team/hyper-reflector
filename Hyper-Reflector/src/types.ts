@@ -80,6 +80,13 @@ export type Tournament = {
   format: TournamentFormat
   organizerUid: string
   maxParticipants: number | null
+  /** 1, 3, 5 or 7 games. */
+  bestOf?: number
+  /** Null when finals are as long as the rest. */
+  finalsBestOf?: number | null
+  poolSize?: number | null
+  /** Links to Twitch and YouTube. */
+  streams?: string[]
   status: TournamentStatus
   startDate?: string | null
   timezone?: string | null
@@ -100,6 +107,7 @@ export type TournamentRegistration = {
   isMock?: boolean
   /** Added by name, without an account. */
   isGuest?: boolean
+  isDisqualified?: boolean
   registeredAt?: number | null
 }
 
@@ -116,16 +124,24 @@ export type TournamentView = {
   matches: TournamentMatch[]
 }
 
+/** Games won by slot 1 and slot 2. */
+export type MatchScore = [number, number]
+
 export type TournamentMatch = {
   id: string
   bracketType: 'winners' | 'losers' | 'grand-finals' | 'round-robin'
+  /** Counts from 0. Left out for the final bracket, and when there are no pools. */
+  pool?: number
   round: number
   matchIndex: number
   slot1: TournamentMatchSlot | null
   slot2: TournamentMatchSlot | null
   winnerUid: string | null
   loserUid: string | null
+  score?: MatchScore | null
   status: 'pending' | 'ready' | 'reported' | 'bye'
+  /** Decided because the loser was disqualified. */
+  forfeit?: boolean
   nextMatchId: string | null
   nextMatchSlot: 1 | 2 | null
   nextLoserMatchId: string | null

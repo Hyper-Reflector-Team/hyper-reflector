@@ -9,6 +9,8 @@ export type Result<T = unknown> = Promise<Partial<T> & {
   error?: string
   /** The server gave no answer, so trying again may work. */
   unreachable?: boolean
+  /** It was deleted, or never existed. */
+  notFound?: boolean
 }>
 
 /** Where tournaments are kept. Use a tournament editor to change one, so that changes show at once. */

@@ -12,6 +12,22 @@ const PlayerLine = styled(Row)`
   min-height: 36px;
 `
 
+/** Goes around a name that opens something. */
+export const NameButton = styled.button`
+  display: flex;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover { text-decoration: underline; }
+  &:focus-visible { outline: 2px solid ${({ theme }) => theme.colors.accent}; }
+`
+
 type PlayerRowProps = {
   name: string
   tag?: string
@@ -19,20 +35,23 @@ type PlayerRowProps = {
   showAvatar?: boolean
   country?: string | null
   away?: boolean
+  /** Makes the name clickable. */
+  onOpen?: () => void
   /** Goes right after the name. */
   marks?: ReactNode
   /** Goes on the right: ping, rating, a button or anything else. */
   children?: ReactNode
 }
 
-export function PlayerRow({ name, tag, avatar, showAvatar, country, away, marks, children }: PlayerRowProps) {
+export function PlayerRow({ name, tag, avatar, showAvatar, country, away, onOpen, marks, children }: PlayerRowProps) {
+  const label = <Text truncate tone={away ? 'muted' : 'text'}>{name}</Text>
   return (
     <PlayerLine>
       {showAvatar && <Avatar name={name} src={avatar} size={24} />}
       <CountryFlag code={country} />
       <Row gap="xs" grow>
         <PlayerName name={name} tag={tag}>
-          <Text truncate tone={away ? 'muted' : 'text'}>{name}</Text>
+          {onOpen ? <NameButton type="button" onClick={onOpen}>{label}</NameButton> : label}
         </PlayerName>
         {marks}
       </Row>

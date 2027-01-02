@@ -1,11 +1,19 @@
-import type { TournamentFormat, TournamentMatch, TournamentMatchSlot } from '../types'
+import type { MatchScore, Tournament, TournamentFormat, TournamentMatch, TournamentMatchSlot } from '../types'
 
 // Copy of the backend's src/express-server/tournamentEngine.js. Change both together: `npm test` compares them.
 
 type SlotNumber = 1 | 2
 export type Participant = { uid: string; userName: string }
 export type Placement = { uid: string; placement: number | null; note?: string }
-export type Standing = { uid: string; userName: string; wins: number; losses: number; rank: number }
+export type Standing = {
+    uid: string
+    userName: string
+    wins: number
+    losses: number
+    gamesWon: number
+    gamesLost: number
+    rank: number
+}
 
 export const MAX_PLAYERS: Record<TournamentFormat, number> = { 'single-elim': 256, 'double-elim': 256, 'round-robin': 24 }
 const MIN_PLAYERS: Record<TournamentFormat, number> = { 'single-elim': 2, 'double-elim': 3, 'round-robin': 2 }
@@ -27,9 +35,10 @@ function standardSeedOrder(n: number) {
     return seeds
 }
 
-function makeMatch(id: string, bracketType: TournamentMatch['bracketType'], round: number, matchIndex: number): TournamentMatch {
+function makeMatch(id: string, bracketType: TournamentMatch['bracketType'], round: number, matchIndex: number, pool: number | null = null): TournamentMatch {
     return {
-        id,
+        id: pool === null ? id : `p${pool + 1}-${id}`,
+        ...(pool !== null && { pool }),
         bracketType,
         round,
         matchIndex,
@@ -37,6 +46,7 @@ function makeMatch(id: string, bracketType: TournamentMatch['bracketType'], roun
         slot2: null,
         winnerUid: null,
         loserUid: null,
+        score: null,
         status: 'pending',
         nextMatchId: null,
         nextMatchSlot: null,
@@ -99,36 +109,42 @@ function linkLoserToNext(match: TournamentMatch, nextMatch: TournamentMatch, nex
     match.nextLoserMatchSlot = nextSlotNum
 }
 
-function buildWinnersBracket(slots: TournamentMatchSlot[], matches: TournamentMatch[]) {
+/** Without first round players, which the caller puts in. */
+function buildWinnersBracket(size: number, matches: TournamentMatch[], pool: number | null) {
     const rounds: TournamentMatch[][] = []
-    for (let r = 1; slots.length / Math.pow(2, r) >= 1; r++) {
+    for (let r = 1; size / Math.pow(2, r) >= 1; r++) {
         const round: TournamentMatch[] = []
-        for (let m = 1; m <= slots.length / Math.pow(2, r); m++) round.push(makeMatch(`w-r${r}-m${m}`, 'winners', r, m))
+        for (let m = 1; m <= size / Math.pow(2, r); m++) round.push(makeMatch(`w-r${r}-m${m}`, 'winners', r, m, pool))
         matches.push(...round)
         if (r > 1) rounds[r - 2].forEach((match, i) => linkToNext(match, round[Math.floor(i / 2)], i % 2 === 0 ? 1 : 2))
         rounds.push(round)
     }
-    rounds[0].forEach((match, i) => {
-        match.slot1 = slots[i * 2]
-        match.slot2 = slots[i * 2 + 1]
-    })
     return rounds
 }
 
-function buildLosersBracket(winnersRounds: TournamentMatch[][], matches: TournamentMatch[]) {
+/** The losers of the first winners round play each other, unless there are pool survivors with a loss to play first. */
+function buildLosersBracket(
+    winnersRounds: TournamentMatch[][],
+    matches: TournamentMatch[],
+    pool: number | null,
+    poolSurvivors: TournamentMatch[] | null,
+) {
     let round = 0
     const addRound = (size: number) => {
         round++
         const added: TournamentMatch[] = []
-        for (let m = 1; m <= size; m++) added.push(makeMatch(`l-r${round}-m${m}`, 'losers', round, m))
+        for (let m = 1; m <= size; m++) added.push(makeMatch(`l-r${round}-m${m}`, 'losers', round, m, pool))
         matches.push(...added)
         return added
     }
 
-    let survivors = addRound(winnersRounds[0].length / 2)
-    winnersRounds[0].forEach((match, i) => linkLoserToNext(match, survivors[Math.floor(i / 2)], i % 2 === 0 ? 1 : 2))
+    let survivors = poolSurvivors ?? addRound(winnersRounds[0].length / 2)
+    if (!poolSurvivors) {
+        winnersRounds[0].forEach((match, i) => linkLoserToNext(match, survivors[Math.floor(i / 2)], i % 2 === 0 ? 1 : 2))
+    }
 
-    for (let w = 1; w < winnersRounds.length; w++) {
+    const firstDrop = poolSurvivors ? 0 : 1
+    for (let w = firstDrop; w < winnersRounds.length; w++) {
         const drops = winnersRounds[w]
         if (survivors.length > drops.length) {
             const halved = addRound(drops.length)
@@ -138,7 +154,8 @@ function buildLosersBracket(winnersRounds: TournamentMatch[][], matches: Tournam
         const next = addRound(drops.length)
         survivors.forEach((match, i) => linkToNext(match, next[i], 1))
         // Every other round drops in reverse, so players do not meet whoever just beat them.
-        drops.forEach((match, i) => linkLoserToNext(match, next[w % 2 === 1 ? drops.length - 1 - i : i], 2))
+        const isReversed = (w - firstDrop) % 2 === 0
+        drops.forEach((match, i) => linkLoserToNext(match, next[isReversed ? drops.length - 1 - i : i], 2))
         survivors = next
     }
     return survivors[0]
@@ -163,8 +180,25 @@ function buildRoundRobin(participants: Participant[]) {
     return matches
 }
 
-/** Participants are given best seed first. */
-export function generateBracket(participants: Participant[], format: TournamentFormat): { matches: TournamentMatch[] } {
+export const POOL_SIZES = [8, 16, 32]
+
+/** 0 when everyone fits in one pool, so there is just the one bracket. */
+export function getPoolCount(players: number, format: TournamentFormat, poolSize: number | null | undefined): number {
+    return !poolSize || format === 'round-robin' || players <= poolSize ? 0 : nextPowerOfTwo(players) / poolSize
+}
+
+const hasPools = (matches: TournamentMatch[]) => matches.some((m) => m.pool != null)
+
+/** Whether players start here, instead of coming from an earlier match. */
+export const isFirstMatch = (matches: TournamentMatch[], match: TournamentMatch) =>
+    match.bracketType === 'winners' && match.round === 1 && (match.pool != null || !hasPools(matches))
+
+/** A, B, … Z, AA, AB, … */
+export const poolName = (pool: number): string =>
+    (pool >= 26 ? poolName(Math.floor(pool / 26) - 1) : '') + String.fromCharCode(65 + (pool % 26))
+
+/** Participants are given best seed first. With a pool size, a large field is split into pools that lead to a final bracket. */
+export function generateBracket(participants: Participant[], format: TournamentFormat, poolSize: number | null = null): { matches: TournamentMatch[] } {
     if (!MAX_PLAYERS[format]) throw new Error(`Unknown format: ${format}`)
     if (participants.length < MIN_PLAYERS[format]) throw new Error(`This format needs at least ${MIN_PLAYERS[format]} players`)
     if (participants.length > MAX_PLAYERS[format]) throw new Error(`This format allows up to ${MAX_PLAYERS[format]} players`)
@@ -173,36 +207,59 @@ export function generateBracket(participants: Participant[], format: TournamentF
 
     const matches: TournamentMatch[] = []
     const slots = standardSeedOrder(nextPowerOfTwo(participants.length)).map((seed) => makeSlot(participants[seed - 1]))
-    const winnersRounds = buildWinnersBracket(slots, matches)
+    const poolCount = getPoolCount(participants.length, format, poolSize)
+    const isDouble = format === 'double-elim'
+    const build = (size: number, pool: number | null, poolSurvivors: TournamentMatch[] | null = null) => {
+        const winners = buildWinnersBracket(size, matches, pool)
+        return { winners, losersFinal: isDouble ? buildLosersBracket(winners, matches, pool, poolSurvivors) : null }
+    }
 
-    if (format === 'double-elim') {
-        const losersFinal = buildLosersBracket(winnersRounds, matches)
+    const pools = Array.from({ length: poolCount }, (_, pool) => build(slots.length / poolCount, pool))
+    const { winners, losersFinal } = poolCount
+        ? build(poolCount, null, isDouble ? pools.map((pool) => pool.losersFinal!) : null)
+        : build(slots.length, null)
+    pools.forEach((pool, i) => {
+        linkToNext(pool.winners[pool.winners.length - 1][0], winners[0][Math.floor(i / 2)], i % 2 === 0 ? 1 : 2)
+    })
+    if (losersFinal) {
         const grandFinal = makeMatch('gf1', 'grand-finals', 1, 1)
         matches.push(grandFinal)
-        linkToNext(winnersRounds[winnersRounds.length - 1][0], grandFinal, 1)
+        linkToNext(winners[winners.length - 1][0], grandFinal, 1)
         linkToNext(losersFinal, grandFinal, 2)
     }
 
-    for (const match of winnersRounds[0]) settleMatch(matches, match)
+    const firstMatches = poolCount ? pools.flatMap((pool) => pool.winners[0]) : winners[0]
+    firstMatches.forEach((match, i) => {
+        match.slot1 = slots[i * 2]
+        match.slot2 = slots[i * 2 + 1]
+    })
+    for (const match of firstMatches) settleMatch(matches, match)
     return { matches }
 }
 
 /**
- * Best first. Level players are split by the matches between them, and share a rank if that is level too.
+ * Best first. Level players are split by the matches between them, then by games won and lost, and share a rank if
+ * that is level too. Disqualified players come last.
  */
-export function getStandings(matches: TournamentMatch[]) {
+export function getStandings(matches: TournamentMatch[], out: string[] = []) {
     const rows = new Map<string, Standing>()
     for (const match of matches) {
         for (const slot of [match.slot1, match.slot2]) {
             if (slot && slot.uid && !rows.has(slot.uid)) {
-                rows.set(slot.uid, { uid: slot.uid, userName: slot.userName!, wins: 0, losses: 0, rank: 1 })
+                rows.set(slot.uid, { uid: slot.uid, userName: slot.userName!, wins: 0, losses: 0, gamesWon: 0, gamesLost: 0, rank: 1 })
             }
         }
     }
     const played = matches.filter(isPlayed)
-    for (const { winnerUid, loserUid } of played) {
+    for (const { slot1, slot2, winnerUid, loserUid, score } of played) {
         rows.get(winnerUid!)!.wins++
         rows.get(loserUid!)!.losses++
+        if (!score) continue
+        const [first, second] = [rows.get(slot1!.uid!)!, rows.get(slot2!.uid!)!]
+        first.gamesWon += score[0]
+        first.gamesLost += score[1]
+        second.gamesWon += score[1]
+        second.gamesLost += score[0]
     }
 
     const table = [...rows.values()]
@@ -213,7 +270,10 @@ export function getStandings(matches: TournamentMatch[]) {
         ])
     )
     const compare = (a: Standing, b: Standing) =>
-        b.wins - a.wins || winsAgainstLevel.get(b.uid)! - winsAgainstLevel.get(a.uid)!
+        Number(out.includes(a.uid)) - Number(out.includes(b.uid)) ||
+        b.wins - a.wins ||
+        winsAgainstLevel.get(b.uid)! - winsAgainstLevel.get(a.uid)! ||
+        b.gamesWon - b.gamesLost - (a.gamesWon - a.gamesLost)
     table.sort(compare)
     table.forEach((row, i) => {
         row.rank = i > 0 && compare(table[i - 1], row) === 0 ? table[i - 1].rank : i + 1
@@ -221,7 +281,9 @@ export function getStandings(matches: TournamentMatch[]) {
     return table
 }
 
-function eliminationLabel(match: TournamentMatch) {
+function eliminationLabel(matches: TournamentMatch[], match: TournamentMatch) {
+    if (match.pool != null) return `Eliminated in pool ${poolName(match.pool)}`
+    if (hasPools(matches)) return 'Eliminated in the finals'
     if (match.bracketType === 'winners') return `Eliminated in winners round ${match.round}`
     if (match.bracketType === 'losers') return `Eliminated in losers round ${match.round}`
     return 'Eliminated'
@@ -234,18 +296,23 @@ function isDecided(matches: TournamentMatch[]) {
 }
 
 /** Only for a bracket that is decided. */
-export function getPlacements(matches: TournamentMatch[]): Placement[] {
+export function getPlacements(matches: TournamentMatch[], out: string[] = []): Placement[] {
+    return rankPlayers(matches, out).map((p) => (out.includes(p.uid) ? { uid: p.uid, placement: null, note: 'Disqualified' } : p))
+}
+
+function rankPlayers(matches: TournamentMatch[], out: string[]): Placement[] {
     if (matches[0].bracketType === 'round-robin') {
-        return getStandings(matches).map(({ uid, rank }) => ({ uid, placement: rank }))
+        return getStandings(matches, out).map(({ uid, rank }) => ({ uid, placement: rank }))
     }
     const final = matches.find((m) => m.id === 'gf2') || matches.find((m) => !m.nextMatchId)!
     const placements: Placement[] = [{ uid: final.winnerUid!, placement: 1 }]
     if (final.loserUid) placements.push({ uid: final.loserUid, placement: 2 })
 
-    const lastLoss = new Map<string, TournamentMatch>()
-    for (const match of matches) if (match.loserUid) lastLoss.set(match.loserUid, match)
-    for (const [uid, match] of lastLoss) {
-        if (!placements.some((p) => p.uid === uid)) placements.push({ uid, placement: null, note: eliminationLabel(match) })
+    for (const match of matches) {
+        // Losing a match that leads to the losers bracket does not put anyone out.
+        if (!match.loserUid || match.nextLoserMatchId) continue
+        const uid = match.loserUid
+        if (!placements.some((p) => p.uid === uid)) placements.push({ uid, placement: null, note: eliminationLabel(matches, match) })
     }
     // Players who were replaced never lost, but still took part.
     for (const slot of matches.flatMap((m) => [m.slot1, m.slot2])) {
@@ -256,13 +323,41 @@ export function getPlacements(matches: TournamentMatch[]): Placement[] {
     return placements
 }
 
-export function advanceMatch(existingMatches: TournamentMatch[], matchId: string, winnerUid: string) {
+export const BEST_OF = [1, 3, 5, 7]
+
+/** How many games the match can take. Finals can be longer than the rest. */
+export function getBestOf(tournament: Pick<Tournament, 'bestOf' | 'finalsBestOf'>, matches: TournamentMatch[], match: TournamentMatch) {
+    const usual = tournament.bestOf ?? 1
+    if (!tournament.finalsBestOf || match.bracketType === 'round-robin' || match.pool != null) return usual
+    const isLastRound = !matches.some((m) => m.pool == null && m.bracketType === match.bracketType && m.round > match.round)
+    return isLastRound || match.bracketType === 'grand-finals' ? tournament.finalsBestOf : usual
+}
+
+/** The most wins one player can have when the match has no set length. */
+export const MAX_GAMES = 99
+
+/** A score is the games won by slot 1 and slot 2. Without a set length, any score with a winner is fine. It can be left out, such as when someone did not show up. */
+export function checkScore(match: TournamentMatch, winnerUid: string, score: unknown, bestOf: number): MatchScore | null {
+    if (score == null) return null
+    const isScore = Array.isArray(score) && score.length === 2 && score.every((games) => Number.isInteger(games) && games >= 0)
+    const [won, lost]: number[] = !isScore ? [] : match.slot1?.uid === winnerUid ? score : [...score].reverse()
+    if (bestOf === 1) {
+        if (!(won > lost && won <= MAX_GAMES)) throw new Error(`The winner needs more games than the other player, up to ${MAX_GAMES}`)
+        return score as MatchScore
+    }
+    const needed = Math.ceil(bestOf / 2)
+    if (won !== needed || !(lost < needed)) throw new Error(`The winner needs ${needed} games in a best of ${bestOf}`)
+    return score as MatchScore
+}
+
+export function advanceMatch(existingMatches: TournamentMatch[], matchId: string, winnerUid: string, score: MatchScore | null = null, out: string[] = []) {
     const matches = existingMatches.map((m) => ({ ...m }))
     const match = findMatch(matches, matchId)
     if (match.status !== 'ready') throw new Error(`Match ${matchId} is not ready to be reported (status: ${match.status})`)
 
     const winner = [match.slot1, match.slot2].find((slot) => slot && slot.uid && slot.uid === winnerUid)
     if (!winner) throw new Error(`${winnerUid} is not a participant in match ${matchId}`)
+    match.score = score
     finishMatch(matches, match, winner, (winner === match.slot1 ? match.slot2 : match.slot1)!, 'reported')
 
     // Slot 1 of the grand final is the player who has not lost yet, so losing it leads to one more match.
@@ -270,8 +365,56 @@ export function advanceMatch(existingMatches: TournamentMatch[], matchId: string
         matches.push({ ...makeMatch('gf2', 'grand-finals', 2, 1), slot1: match.slot1, slot2: match.slot2, status: 'ready' })
     }
 
+    return withForfeits(matches, out)
+}
+
+/** Players who are out lose every match they are in, as soon as it has an opponent for them. */
+function withForfeits(matches: TournamentMatch[], out: string[]) {
+    const isOut = (slot: TournamentMatchSlot | null) => !!slot && !!slot.uid && out.includes(slot.uid)
+    for (;;) {
+        const match = matches.find((m) => m.status === 'ready' && (isOut(m.slot1) || isOut(m.slot2)))
+        if (!match) break
+        const [winner, loser] = isOut(match.slot2) ? [match.slot1!, match.slot2!] : [match.slot2!, match.slot1!]
+        match.forfeit = true
+        finishMatch(matches, match, winner, loser, 'reported')
+    }
     const completed = isDecided(matches)
-    return { matches, completed, placements: completed ? getPlacements(matches) : null }
+    return { matches, completed, placements: completed ? getPlacements(matches, out) : null }
+}
+
+/** Takes back forfeits, except those that a later result depends on. */
+function undoForfeits(matches: TournamentMatch[]) {
+    for (let changed = true; changed; ) {
+        changed = false
+        for (const { id } of matches.filter((m) => m.forfeit)) {
+            const attempt = matches.map((m) => ({ ...m }))
+            const match = findMatch(attempt, id)
+            try {
+                clearResult(attempt, match)
+            } catch {
+                continue
+            }
+            match.status = 'ready'
+            matches = attempt
+            changed = true
+        }
+    }
+    return matches
+}
+
+/** `out` are the players who were disqualified before. */
+export function disqualifyPlayer(existingMatches: TournamentMatch[], uid: string, out: string[]) {
+    if (out.includes(uid) || !isStillIn(existingMatches, uid)) throw new Error('This player is already out')
+    return withForfeits(existingMatches.map((m) => ({ ...m })), [...out, uid])
+}
+
+export function bringBackPlayer(existingMatches: TournamentMatch[], uid: string, out: string[]) {
+    if (!out.includes(uid)) throw new Error('This player was not disqualified')
+    const matches = undoForfeits(existingMatches.map((m) => ({ ...m })))
+    if (matches.some((m) => m.forfeit && m.loserUid === uid)) {
+        throw new Error('An opponent who got through has played on, so undo that result first')
+    }
+    return withForfeits(matches, out.filter((other) => other !== uid))
 }
 
 export function hasPlayed(matches: TournamentMatch[], uid: string) {
@@ -342,16 +485,31 @@ export function assignSlot(
     slotNum: SlotNumber,
     participant: Participant | null,
     canReport = true,
+    out: string[] = [],
 ) {
+    const current = existingMatches.find((m) => m.id === matchId)?.[slotKey(slotNum)]
+    if ([participant, current].some((player) => player?.uid && out.includes(player.uid))) {
+        throw new Error('Disqualified players cannot be moved')
+    }
+    return { matches: withForfeits(placePlayer(existingMatches, matchId, slotNum, participant, canReport), out).matches }
+}
+
+function placePlayer(
+    existingMatches: TournamentMatch[],
+    matchId: string,
+    slotNum: SlotNumber,
+    participant: Participant | null,
+    canReport: boolean,
+): TournamentMatch[] {
     const matches = existingMatches.map((m) => ({ ...m }))
     const target = findMatch(matches, matchId)
     const field = slotKey(slotNum)
     const current = target[field]
-    const firstRound = matches.filter((m) => m.bracketType === 'winners' && m.round === 1)
+    const firstRound = matches.filter((m) => isFirstMatch(matches, m))
     const isFirstRound = firstRound.includes(target)
     if (target.bracketType === 'round-robin') throw new Error('Players cannot be moved in a round robin')
     if (isPlayed(target)) throw new Error('This match has already been played')
-    if (participant && current && current.uid === participant.uid) return { matches }
+    if (participant && current && current.uid === participant.uid) return matches
 
     if (participant) {
         const played = hasPlayed(matches, participant.uid)
@@ -359,12 +517,12 @@ export function assignSlot(
         if (played && !stillIn) throw new Error(`${participant.userName} is already out`)
         if (!current) {
             if (!canReport) throw new Error('Players can only move forward while the tournament is in progress')
-            return { matches: movePlayerForward(matches, participant, matchId, slotNum) }
+            return movePlayerForward(matches, participant, matchId, slotNum)
         }
         if (target.status === 'bye' && (played || (current.uid && hasPlayed(matches, current.uid)))) {
             throw new Error('Someone who has already played cannot go back to this place')
         }
-        if (current.uid) return { matches: swapPlayers(matches, current as Participant, participant) }
+        if (current.uid) return swapPlayers(matches, current as Participant, participant)
     }
 
     if (!isFirstRound || !current) throw new Error('Only first round places can be changed like that')
@@ -372,7 +530,7 @@ export function assignSlot(
     if (!participant && !other!.uid) throw new Error('A match needs at least one player')
 
     const source = participant && firstRound.find((m) => hasPlayer(m, participant.uid))
-    if (source === target) return { matches: swapSides(matches, target) }
+    if (source === target) return swapSides(matches, target)
     if (participant && !source && isStillIn(matches, participant.uid)) {
         throw new Error(`${participant.userName} was moved ahead, so swap them with another player instead`)
     }
@@ -382,7 +540,7 @@ export function assignSlot(
     }
     refillMatch(matches, target, field, participant)
     if (isDecided(matches)) throw new Error('A bracket needs at least 2 players')
-    return { matches }
+    return matches
 }
 
 function swapSides(matches: TournamentMatch[], match: TournamentMatch) {
@@ -404,10 +562,15 @@ function clearResult(matches: TournamentMatch[], match: TournamentMatch) {
     if (match.nextLoserMatchId) clearSlot(matches, match.nextLoserMatchId, match.nextLoserMatchSlot, match.loserUid)
     match.winnerUid = null
     match.loserUid = null
+    match.score = null
+    delete match.forfeit
 }
 
-export function revertMatch(existingMatches: TournamentMatch[], matchId: string) {
-    let matches = existingMatches.map((m) => ({ ...m }))
+export function revertMatch(existingMatches: TournamentMatch[], matchId: string, out: string[] = []) {
+    if (existingMatches.some((m) => m.id === matchId && m.forfeit)) {
+        throw new Error('This player was disqualified, so bring them back instead')
+    }
+    let matches = undoForfeits(existingMatches.map((m) => ({ ...m })))
     const match = findMatch(matches, matchId)
     if (!isPlayed(match)) throw new Error(`Match ${matchId} has not been reported and cannot be reverted`)
 
@@ -419,5 +582,5 @@ export function revertMatch(existingMatches: TournamentMatch[], matchId: string)
     }
     clearResult(matches, match)
     match.status = 'ready'
-    return { matches, wasFinal: isDecided(existingMatches) }
+    return { matches: withForfeits(matches, out).matches, wasFinal: isDecided(existingMatches) }
 }

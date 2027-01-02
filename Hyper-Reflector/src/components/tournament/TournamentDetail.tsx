@@ -10,8 +10,12 @@ import {
 } from '../../ui'
 import { AddPlayerBox } from './AddPlayerBox'
 import { BracketView } from './BracketView'
-import { FORMAT_LABELS } from './formats'
+import { getPoolCount } from '../../tournaments/bracketEngine'
+import { FORMAT_LABELS, matchLength } from './formats'
+import { PlayerCount } from './PlayerCount'
+import { ProfileLinks } from './ProfileLinks'
 import { SeedList } from './SeedList'
+import { StreamPanel } from './StreamPanel'
 import { STATUS } from './TournamentCard'
 import { TournamentDialog } from './TournamentDialog'
 import { useTournamentEditor } from './useTournamentEditor'
@@ -28,12 +32,24 @@ function ConfirmButton({ label, confirmLabel, onConfirm }: {
       type="button"
       variant={asked ? 'danger' : 'secondary'}
       onBlur={() => setAsked(false)}
-      onClick={() => {
+      onClick={(e) => {
+        // A double click is not an answer.
+        if (asked && e.detail > 1) return
         setAsked(!asked)
         if (asked) onConfirm()
       }}
     >
-      {asked ? confirmLabel : label}
+      {/* Both take up space, so the button keeps its width. */}
+      <span style={{ display: 'grid', justifyItems: 'center' }}>
+        {[label, confirmLabel].map((text, i) => (
+          <span
+            key={i}
+            style={{ gridArea: '1 / 1', display: 'inline-flex', alignItems: 'center', gap: 8, visibility: asked === (i === 1) ? 'visible' : 'hidden' }}
+          >
+            {text}
+          </span>
+        ))}
+      </span>
     </Button>
   )
 }
@@ -55,15 +71,19 @@ type TournamentDetailProps = {
   /** The tournament is loaded again whenever this is different. */
   refreshSignal?: unknown
   onBack: () => void
+  /** Leave out where profiles cannot be shown. */
+  onOpenProfile?: (uid: string) => void
+  /** Opens the bracket in a window of its own. */
+  onPopOut: (name: string) => Promise<void>
   /** Set when a signed-out visitor can sign in from here. */
   onNeedSignIn?: () => void
 }
 
 export function TournamentDetail({
-  tournamentId, source, currentUid, currentName, refreshSignal, onBack, onNeedSignIn,
+  tournamentId, source, currentUid, currentName, refreshSignal, onBack, onOpenProfile, onPopOut, onNeedSignIn,
 }: TournamentDetailProps) {
   const { t } = useTranslation()
-  const { view, saving, failed, error, editor } = useTournamentEditor(source, tournamentId, refreshSignal)
+  const { view, saving, failed, deleted, error, editor } = useTournamentEditor(source, tournamentId, refreshSignal)
   const [problem, setProblem] = useState<string | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [mockCount, setMockCount] = useState('4')
@@ -85,7 +105,7 @@ export function TournamentDetail({
     return (
       <Centered>
         <Stack align="center">
-          <Text tone="muted">{t('tournamentPage.loadFailed')}</Text>
+          <Text tone="muted">{t(deleted ? 'tournamentPage.noLongerExists' : 'tournamentPage.loadFailed')}</Text>
           {backButton}
         </Stack>
       </Centered>
@@ -95,6 +115,7 @@ export function TournamentDetail({
   const { tournament, registrations, matches } = view
   const { status } = tournament
   const isOpen = status === 'registration_open'
+  const poolCount = getPoolCount(registrations.length, tournament.format, tournament.poolSize)
   const notStarted = isOpen || status === 'seeding'
   const isFinished = status === 'completed' || status === 'cancelled'
   const isOrganizer = source.isLocal || (!!currentUid && currentUid === tournament.organizerUid)
@@ -117,8 +138,10 @@ export function TournamentDetail({
   }
 
   return (
+    <ProfileLinks registrations={registrations} onOpenProfile={onOpenProfile}>
     <Page
       title={tournament.name}
+      largeTitle
       onBack={onBack}
       backLabel={t('tournamentPage.backToTournaments')}
       titleExtra={
@@ -146,39 +169,109 @@ export function TournamentDetail({
               <Link size={13} /> {linkCopied ? t('tournamentPage.linkCopied') : t('tournamentPage.copyLink')}
             </Button>
           )}
-          {source.remove ? (
+          {!source.isLocal && (
+            <Button type="button" onClick={() => void editor.reload()}>
+              <RefreshCcw size={13} /> {t('playerProfilePage.refresh')}
+            </Button>
+          )}
+          {source.remove && isOrganizer && (
             <ConfirmButton
               label={<><Trash2 size={13} /> {t('tournamentPage.deleteTournament')}</>}
               confirmLabel={t('tournamentPage.clickAgainToDelete')}
               onConfirm={async () => {
                 const res = await source.remove!(tournamentId)
-                if (res.error) setProblem(res.error)
+                if (res.error && !res.notFound) setProblem(res.error)
                 else onBack()
               }}
             />
-          ) : (
-            <Button type="button" onClick={() => void editor.reload()}>
-              <RefreshCcw size={13} /> {t('playerProfilePage.refresh')}
-            </Button>
           )}
         </>
       }
     >
       <Panel>
-        <Stack gap="xs" pad="lg">
-          <Text as="p" size="sm" tone="muted">
-            {t(FORMAT_LABELS[tournament.format])} · {getGameName(tournament.gameName)}
-          </Text>
-          {tournament.description && <Text as="p" tone="muted">{tournament.description}</Text>}
-          {tournament.startDate && (
-            <Text as="p" size="sm" tone="muted">
-              {t('tournamentPage.startsOn', { date: formatViewerLocal(tournament.startDate) })}
-              {tournament.timezone && tournament.timezone !== detectBrowserTimezone() &&
-                ` (${t('tournamentPage.organizerTime', { time: formatInZone(tournament.startDate, tournament.timezone) })})`}
-            </Text>
+        <Stack gap="md" pad="lg">
+          <Row justify="space-between" style={{ alignItems: 'flex-start' }}>
+            <Stack gap="xs">
+              <Text as="p" size="sm" tone="muted">
+                {[t(FORMAT_LABELS[tournament.format]), getGameName(tournament.gameName), matchLength(t, tournament), poolCount > 0 && t('tournamentPage.poolCount', { count: poolCount })]
+                .filter(Boolean).join(' · ')}
+              </Text>
+              {tournament.description && <Text as="p" tone="muted">{tournament.description}</Text>}
+              {tournament.startDate && (
+                <Text as="p" size="sm" tone="muted">
+                  {t('tournamentPage.startsOn', { date: formatViewerLocal(tournament.startDate) })}
+                  {tournament.timezone && tournament.timezone !== detectBrowserTimezone() &&
+                    ` (${t('tournamentPage.organizerTime', { time: formatInZone(tournament.startDate, tournament.timezone) })})`}
+                </Text>
+              )}
+            </Stack>
+            <PlayerCount count={registrations.length} max={tournament.maxParticipants} />
+          </Row>
+          {isOrganizer && !isFinished && (
+            <Stack role="group" aria-label={t('tournamentPage.organizerOnly')}>
+              <Row wrap>
+                {notStarted && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      onClick={() => act({ type: 'start' })}
+                    >
+                      {t('tournamentPage.startTournament')}
+                    </Button>
+                    <Button type="button" onClick={() => act({ type: 'generateBracket' })}>
+                      {isOpen ? t('tournamentPage.generateBracket') : t('tournamentPage.reseedBracket')}
+                    </Button>
+                  </>
+                )}
+                {status === 'in_progress' && (
+                  <Button type="button" onClick={() => act({ type: 'pause' })}>
+                    {t('tournamentPage.pauseTournament')}
+                  </Button>
+                )}
+                {status === 'paused' && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    onClick={() => act({ type: 'resume' })}
+                  >
+                    {t('tournamentPage.resumeTournament')}
+                  </Button>
+                )}
+                <ConfirmButton
+                  label={t('tournamentPage.cancelTournament')}
+                  confirmLabel={t('tournamentPage.clickAgainToCancel')}
+                  onConfirm={() => act({ type: 'cancel' })}
+                />
+              </Row>
+              {notStarted && !source.isLocal && (
+                <Row>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={64}
+                    aria-label={t('tournamentPage.addMockPlayers')}
+                    value={mockCount}
+                    onChange={(e) => setMockCount(e.target.value)}
+                    style={{ width: 72 }}
+                  />
+                  <Button
+                    type="button"
+                    onClick={() => act({
+                      type: 'addMockPlayers',
+                      uids: Array.from({ length: Math.min(parseInt(mockCount, 10) || 1, 64) }, () => `mock-${crypto.randomUUID()}`),
+                    })}
+                  >
+                    {t('tournamentPage.addMockPlayers')}
+                  </Button>
+                </Row>
+              )}
+            </Stack>
           )}
         </Stack>
       </Panel>
+
+      {!!tournament.streams?.length && <StreamPanel links={tournament.streams} />}
 
       {shownProblem && (
         <div style={{ position: 'sticky', top: 0, zIndex: 5 }}>
@@ -192,7 +285,7 @@ export function TournamentDetail({
             <Text tone="muted">
               {isRegistered
                 ? t('tournamentPage.youAreRegistered')
-                : t('tournamentPage.registeredCount', { count: registrations.length })}
+                : t('tournamentPage.statusRegistrationOpen')}
             </Text>
             <Button
               type="button"
@@ -258,75 +351,19 @@ export function TournamentDetail({
         </Section>
       )}
 
-      {isOrganizer && !isFinished && (
-        <Section title={t('tournamentPage.organizerOnly')}>
-          <Row wrap>
-            {notStarted && (
-              <>
-                <Button
-                  type="button"
-                  variant="primary"
-                  onClick={() => act({ type: 'start' })}
-                >
-                  {t('tournamentPage.startTournament')}
-                </Button>
-                <Button type="button" onClick={() => act({ type: 'generateBracket' })}>
-                  {isOpen ? t('tournamentPage.generateBracket') : t('tournamentPage.reseedBracket')}
-                </Button>
-              </>
-            )}
-            {status === 'in_progress' && (
-              <Button type="button" onClick={() => act({ type: 'pause' })}>
-                {t('tournamentPage.pauseTournament')}
-              </Button>
-            )}
-            {status === 'paused' && (
-              <Button
-                type="button"
-                variant="primary"
-                onClick={() => act({ type: 'resume' })}
-              >
-                {t('tournamentPage.resumeTournament')}
-              </Button>
-            )}
-            <ConfirmButton
-              label={t('tournamentPage.cancelTournament')}
-              confirmLabel={t('tournamentPage.clickAgainToCancel')}
-              onConfirm={() => act({ type: 'cancel' })}
-            />
-          </Row>
-          {notStarted && !source.isLocal && (
-            <Row>
-              <Input
-                type="number"
-                min={1}
-                max={64}
-                aria-label={t('tournamentPage.addMockPlayers')}
-                value={mockCount}
-                onChange={(e) => setMockCount(e.target.value)}
-                style={{ width: 72 }}
-              />
-              <Button
-                type="button"
-                onClick={() => act({
-                  type: 'addMockPlayers',
-                  uids: Array.from({ length: Math.min(parseInt(mockCount, 10) || 1, 64) }, () => `mock-${crypto.randomUUID()}`),
-                })}
-              >
-                {t('tournamentPage.addMockPlayers')}
-              </Button>
-            </Row>
-          )}
-        </Section>
-      )}
-
       {matches.length > 0 && (
         <BracketView
           tournament={tournament}
           matches={matches}
           registrations={registrations}
           isOrganizer={isOrganizer}
-          onReportWinner={(matchId, winnerUid) => act({ type: 'reportMatch', matchId, winnerUid })}
+          currentUid={currentUid}
+          problem={shownProblem}
+          onPopOut={() => onPopOut(tournament.name).catch((err) => {
+            console.error('Could not open the bracket window', err)
+            setProblem(t('tournamentPage.popOutFailed'))
+          })}
+          onReportWinner={(matchId, winnerUid, score) => act({ type: 'reportMatch', matchId, winnerUid, score })}
           onAssignSlot={(matchId, slotNum, uid) => act({ type: 'assignSlot', matchId, slotNum, uid })}
           onRevertMatch={(matchId) => act({ type: 'revertMatch', matchId })}
         />
@@ -346,5 +383,6 @@ export function TournamentDetail({
         />
       )}
     </Page>
+    </ProfileLinks>
   )
 }

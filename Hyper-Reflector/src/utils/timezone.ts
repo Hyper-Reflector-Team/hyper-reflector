@@ -32,11 +32,11 @@ export function detectBrowserTimezone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
-export function getUtcOffsetLabel(timeZone: string): string {
+export function getUtcOffsetLabel(timeZone: string, at = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
     timeZoneName: "shortOffset",
-  }).formatToParts(new Date());
+  }).formatToParts(at);
   const offset = parts.find((p) => p.type === "timeZoneName")?.value;
   return offset ?? "UTC";
 }
@@ -45,8 +45,8 @@ export function getUtcOffsetLabel(timeZone: string): string {
 // into a real UTC instant. No date library needed: treat the wall-clock
 // components as if they were UTC to get a candidate instant, see what wall
 // time that candidate actually reads as when formatted in the target zone,
-// then correct by the drift. This naturally accounts for DST since the drift
-// is derived from the zone's actual offset at that date.
+// then correct by the drift. The second pass reads the drift at the corrected
+// instant, which matters in the hours around a daylight saving change.
 export function zonedTimeToUtcIso(dateStr: string, timeStr: string, timeZone: string): string {
   const [year, month, day] = dateStr.split("-").map(Number);
   const [hour, minute] = timeStr.split(":").map(Number);
@@ -62,19 +62,22 @@ export function zonedTimeToUtcIso(dateStr: string, timeStr: string, timeZone: st
     minute: "2-digit",
     second: "2-digit",
   });
-  const parts = Object.fromEntries(
-    dtf.formatToParts(new Date(candidateUtc)).map((p) => [p.type, p.value])
-  );
-  const asZoned = Date.UTC(
-    Number(parts.year),
-    Number(parts.month) - 1,
-    Number(parts.day),
-    Number(parts.hour),
-    Number(parts.minute),
-    Number(parts.second)
-  );
-  const driftMs = candidateUtc - asZoned;
-  return new Date(candidateUtc + driftMs).toISOString();
+  let instant = candidateUtc;
+  for (let pass = 0; pass < 2; pass++) {
+    const parts = Object.fromEntries(
+      dtf.formatToParts(new Date(instant)).map((p) => [p.type, p.value])
+    );
+    const asZoned = Date.UTC(
+      Number(parts.year),
+      Number(parts.month) - 1,
+      Number(parts.day),
+      Number(parts.hour),
+      Number(parts.minute),
+      Number(parts.second)
+    );
+    instant = candidateUtc + (instant - asZoned);
+  }
+  return new Date(instant).toISOString();
 }
 
 // Inverse of `zonedTimeToUtcIso`: given a stored UTC instant, recovers the

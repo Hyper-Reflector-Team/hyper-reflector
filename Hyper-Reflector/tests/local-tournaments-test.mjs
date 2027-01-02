@@ -227,19 +227,195 @@ test('brackets match the backend', { skip: !existsSync(backendEngine) && 'backen
     return ours.value
   }
   const random = list => list[Math.floor(Math.random() * list.length)]
+  const length = random => random([1, 3, 5, 7])
+  let out = []
+  const report = (matches, match, uid) => {
+    const bestOf = both('getBestOf', { bestOf: length(random), finalsBestOf: random([null, 1, 3, 5, 7]) }, matches, match)
+    const score = random([null, [random([0, 1, 2, 3, 4]), random([0, 1, 2, 3, 4])]])
+    const checked = both('checkScore', match, uid, score, bestOf)
+    return both('advanceMatch', matches, match.id, uid, checked ?? null, out)
+  }
   for (let run = 0; run < 400; run++) {
     const format = random(['single-elim', 'double-elim', 'round-robin'])
-    const players = Array.from({ length: 1 + Math.floor(Math.random() * 17) }, (_, i) => ({ uid: `p${i}`, userName: `P${i}` }))
-    let matches = both('generateBracket', players, format)?.matches
+    const players = Array.from({ length: 1 + Math.floor(Math.random() * 20) }, (_, i) => ({ uid: `p${i}`, userName: `P${i}` }))
+    out = []
+    let matches = both('generateBracket', players, format, random([null, 8]))?.matches
     for (let step = 0; matches && step < 60; step++) {
       const match = random(matches)
-      const action = random(['report', 'report', 'report', 'assign', 'assign', 'revert'])
+      const action = random(['report', 'report', 'report', 'assign', 'assign', 'revert', 'disqualify', 'bringBack'])
+      const { uid } = random(action === 'bringBack' && out.length ? out.map(uid => ({ uid })) : players)
       const result =
-        action === 'report' ? both('advanceMatch', matches, match.id, random([match.slot1, match.slot2])?.uid)
-        : action === 'assign' ? both('assignSlot', matches, match.id, random([1, 2]), random([...players, null]), Math.random() < 0.8)
-        : both('revertMatch', matches, match.id)
+        action === 'report' ? report(matches, match, random([match.slot1, match.slot2])?.uid)
+        : action === 'assign' ? both('assignSlot', matches, match.id, random([1, 2]), random([...players, null]), Math.random() < 0.8, out)
+        : action === 'revert' ? both('revertMatch', matches, match.id, out)
+        : action === 'disqualify' ? Math.random() < 0.4 && both('disqualifyPlayer', matches, uid, out)
+        : both('bringBackPlayer', matches, uid, out)
+      if (result && action === 'disqualify') out = [...out, uid]
+      if (result && action === 'bringBack') out = out.filter(other => other !== uid)
       matches = result?.matches ?? matches
-      if (format === 'round-robin') both('getStandings', matches)
+      if (format === 'round-robin') both('getStandings', matches, out)
     }
   }
+})
+
+test('rounds are named from the final backwards', async () => {
+  const { roundNameKey } = await load('roundNames.ts')
+  const names = (bracket, rounds, hasLosers) =>
+    Array.from({ length: rounds }, (_, i) => roundNameKey(bracket, i + 1, rounds, hasLosers).replace('tournamentPage.', ''))
+  assert.deepEqual(names('winners', 1), ['grandFinals'])
+  assert.deepEqual(names('winners', 4), ['round', 'quarterfinals', 'semifinals', 'grandFinals'])
+  assert.deepEqual(names('winners', 2, true), ['winners.semifinals', 'winners.finals'])
+  assert.deepEqual(names('losers', 4, true), ['round', 'round', 'losers.semifinals', 'losers.finals'])
+  assert.deepEqual(names('grand-finals', 2, true), ['firstSet', 'decidingSet'])
+  assert.deepEqual(names('round-robin', 3), ['round', 'round', 'round'])
+  assert.equal(roundNameKey('winners', 3, 3, false, true), 'tournamentPage.poolFinal')
+  assert.equal(roundNameKey('winners', 2, 3, true, true), 'tournamentPage.round')
+  assert.equal(roundNameKey('losers', 4, 4, true, true), 'tournamentPage.losers.finals')
+})
+
+test('every player gets a place, and a place never changes once it is taken', async () => {
+  const { getPlacementRows } = await load('placements.ts')
+  const { generateBracket, advanceMatch } = await load('bracketEngine.ts')
+  const places = rows => rows.map(r => r.place)
+  const make = (count, format) =>
+    generateBracket(Array.from({ length: count }, (_, i) => ({ uid: `p${i}`, userName: `P${i}` })), format, count > 14 ? 8 : null).matches
+  assert.deepEqual(places(getPlacementRows(make(8, 'double-elim'))), [1, 2, 3, 4, 5, 5, 7, 7])
+  assert.deepEqual(places(getPlacementRows(make(8, 'single-elim'))), [1, 2, 3, 3, 5, 5, 5, 5])
+
+  for (const format of ['single-elim', 'double-elim']) {
+    for (let count = format === 'single-elim' ? 2 : 3; count <= 20; count++) {
+      for (const pick of [() => 0, () => 1, i => i % 2]) {
+        let matches = make(count, format)
+        let taken = new Map()
+        for (let i = 0; ; i++) {
+          const rows = getPlacementRows(matches)
+          assert.equal(rows.length, count, `${format} ${count}`)
+          const now = new Map(rows.filter(r => r.player).map(r => [r.player.uid, r.place]))
+          for (const [uid, place] of taken) assert.equal(now.get(uid), place, `${format} ${count} ${uid}`)
+          taken = now
+          const ready = matches.filter(m => m.status === 'ready')
+          if (!ready.length) break
+          const match = ready[i % ready.length]
+          matches = advanceMatch(matches, match.id, [match.slot1, match.slot2][pick(i)].uid).matches
+        }
+        assert.equal(taken.size, count)
+      }
+    }
+  }
+})
+
+test('pools show who is in them, how far they are and who goes on', async () => {
+  const { getPools, findCurrentMatch } = await load('pools.ts')
+  const { layoutBracket } = await load('bracketLayout.ts')
+  const { generateBracket, advanceMatch } = await load('bracketEngine.ts')
+  const players = Array.from({ length: 20 }, (_, i) => ({ uid: `p${i}`, userName: `P${i}` }))
+  let { matches } = generateBracket(players, 'double-elim', 8)
+  assert.deepEqual(getPools(generateBracket(players, 'double-elim').matches), [])
+  assert.deepEqual(getPools(matches).map(p => [p.name, p.players.length, p.advanced]), ['A', 'B', 'C', 'D'].map(name => [name, 5, [null, null]]))
+  while (getPools(matches)[1].advanced.includes(null)) {
+    const next = matches.find(m => m.pool === 1 && m.status === 'ready')
+    matches = advanceMatch(matches, next.id, next.slot1.uid).matches
+  }
+  const pool = getPools(matches)[1]
+  assert.equal(pool.played, pool.total)
+  assert.equal(pool.advanced.length, 2)
+  const finals = matches.filter(m => m.pool == null)
+  for (const { uid } of pool.advanced) assert.equal(findCurrentMatch(matches, uid).pool, undefined)
+  const out = pool.players.find(p => !pool.advanced.some(a => a.uid === p.uid))
+  assert.equal(findCurrentMatch(matches, out.uid).pool, 1)
+  for (const part of [pool.matches, finals]) {
+    const { links } = layoutBracket(part)
+    assert(links.length > 0 && links.every(l => part.some(m => m.id === l.to)))
+  }
+})
+
+test('the player search forgives typing mistakes and puts the best match first', async () => {
+  const { fuzzyFilter } = await load('../utils/fuzzyMatch.ts')
+  const find = text => fuzzyFilter(['Kuroda', 'Kuro', 'Dark Kuro', 'Mika', 'Ana'], text, name => name)
+  assert.deepEqual(find('kuro'), ['Kuro', 'Kuroda', 'Dark Kuro'])
+  assert.equal(find('kruo')[0], 'Kuro')
+  assert.deepEqual(find('mkia'), ['Mika'])
+  assert.deepEqual(find('zzz'), [])
+  assert.deepEqual(find('  '), [])
+})
+
+test('a bracket is laid out without overlaps, each match halfway between its two feeders', async () => {
+  const { layoutBracket, CARD } = await load('bracketLayout.ts')
+  const { generateBracket } = await load('bracketEngine.ts')
+  for (const [format, count] of [['single-elim', 2], ['single-elim', 13], ['double-elim', 3], ['double-elim', 4], ['double-elim', 32], ['round-robin', 7]]) {
+    const players = Array.from({ length: count }, (_, i) => ({ uid: `p${i}`, userName: `P${i}` }))
+    const { matches } = generateBracket(players, format)
+    const layout = layoutBracket(matches)
+    assert.equal(layout.matches.length, matches.length)
+    const at = new Map(layout.matches.map(p => [p.match.id, p]))
+    for (const a of layout.matches) {
+      for (const b of layout.matches) {
+        if (a !== b) assert(Math.abs(a.x - b.x) >= CARD.width || Math.abs(a.y - b.y) >= CARD.height, `${a.match.id} overlaps ${b.match.id}`)
+      }
+      const feeders = layout.links.filter(l => l.to === a.match.id).map(l => at.get(l.from.id).y)
+      if (feeders.length) assert(Math.abs(feeders.reduce((x, y) => x + y) / feeders.length - a.y) <= 0.5, `${format} ${a.match.id}`)
+    }
+  }
+})
+
+test('a tie in a round robin goes to whoever won more games', () => {
+  const players = ['A', 'B', 'C'].map(name => ({ uid: name, userName: name }))
+  let { matches } = engine.generateBracket(players, 'round-robin')
+  // A beats B, B beats C, C beats A.
+  const scores = { AB: [2, 1], BC: [2, 0], CA: [2, 1] }
+  for (const { id, slot1, slot2 } of matches) {
+    const [pair] = Object.keys(scores).filter(p => p.includes(slot1.uid) && p.includes(slot2.uid))
+    const score = pair[0] === slot1.uid ? scores[pair] : [...scores[pair]].reverse()
+    matches = engine.advanceMatch(matches, id, pair[0], score).matches
+  }
+  assert.deepEqual(engine.getStandings(matches).map(r => [r.uid, r.rank, r.gamesWon, r.gamesLost]), [['B', 1, 3, 2], ['A', 2, 3, 3], ['C', 3, 2, 3]])
+})
+
+test('hostile links are refused or reduced to a plain address', async () => {
+  const { cleanStreamLink } = await load('streamLinks.ts')
+  const backendFile = backendEngine.replace('tournamentEngine.js', 'streamLinks.js')
+  const rules = [cleanStreamLink, ...(existsSync(backendFile) ? [createRequire(import.meta.url)(backendFile).cleanStreamLink] : [])]
+  const refused = [
+    'javascript:alert(1)', 'javascript://twitch.tv/%0aalert(1)', 'data:text/html,<script>alert(1)</script>', 'file:///C:/Windows/system32/calc.exe',
+    'ms-settings:', '//evil.com/abc', 'https://twitch.tv.evil.com/abc', 'https://eviltwitch.tv/abc', 'https://twitch.tv@evil.com/abc',
+    'https://evil.com/?u=https://twitch.tv/abc', 'https://evil.com#twitch.tv/abc', 'https://evil.com\\@twitch.tv/abc', 'https://tw\u0456tch.tv/abc',
+    'https://twitch.tv/abc"onload="x', 'https://twitch.tv/<script>', 'https://twitch.tv/%2e%2e%2fabc', 'https://clips.twitch.tv/abc',
+    'https://www.youtube.com/redirect?q=https://evil.com', 'https://www.youtube.com/watch?v="><script>x', 'https://youtu.be/../../evil', `twitch.tv/${'a'.repeat(300)}`,
+  ]
+  const reduced = {
+    'https://user:pass@twitch.tv:8080/abc?next=https://evil.com#x': 'https://www.twitch.tv/abc',
+    'http://youtube.com/watch?v=jfKfPfyJRdk&list=x&autoplay=1"': 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+  }
+  for (const clean of rules) {
+    for (const link of refused) assert.equal(clean(link), null, link)
+    for (const notText of [null, undefined, 5, {}, ['twitch.tv/abc']]) assert.equal(clean(notText), null)
+    for (const [link, plain] of Object.entries(reduced)) assert.equal(clean(link), plain)
+  }
+})
+
+test('stream links are understood, and play only where the site allows it', async () => {
+  const { cleanStreamLink, readStream } = await load('streamLinks.ts')
+  const links = {
+    'twitch.tv/SomeOne': 'https://www.twitch.tv/someone',
+    'https://www.twitch.tv/videos/123456?t=1h': 'https://www.twitch.tv/videos/123456',
+    'https://youtu.be/jfKfPfyJRdk?t=5': 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+    'https://www.youtube.com/live/jfKfPfyJRdk': 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+    'https://www.youtube.com/channel/UCSJ4gkVC6NrvII8umztf0Ow': 'https://www.youtube.com/channel/UCSJ4gkVC6NrvII8umztf0Ow/live',
+    'https://www.youtube.com/@someone/live': null,
+    'https://www.twitch.tv/directory': null,
+    'https://twitch.tv.evil.test/abc': null,
+    'javascript:alert(1)': null,
+    '"><script>': null,
+  }
+  const backendFile = backendEngine.replace('tournamentEngine.js', 'streamLinks.js')
+  const backend = existsSync(backendFile) && createRequire(import.meta.url)(backendFile)
+  for (const [text, link] of Object.entries(links)) {
+    assert.equal(cleanStreamLink(text), link, text)
+    if (backend) assert.equal(backend.cleanStreamLink(text), link, text)
+  }
+  const on = (protocol, hostname) => readStream('twitch.tv/abc', { protocol, hostname }).playerUrl
+  assert.match(on('https:', 'hyper-reflector.com'), /channel=abc&parent=hyper-reflector.com/)
+  assert.match(on('http:', 'localhost'), /parent=localhost/)
+  assert.equal(on('http:', 'tauri.localhost'), null)
+  assert.match(readStream('https://youtu.be/jfKfPfyJRdk', { protocol: 'http:', hostname: 'tauri.localhost' }).playerUrl, /nocookie.com\/embed\/jfKfPfyJRdk\?autoplay=1/)
 })
