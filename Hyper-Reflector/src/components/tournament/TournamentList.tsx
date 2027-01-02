@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Plus, X } from 'lucide-react'
 import type { TournamentSource } from '../../tournaments/tournamentSource'
 import type { Tournament } from '../../types'
-import { Button, EmptyText, ErrorText, IconButton, Notice, Page, Panel, Row, Spinner, Stack, Text } from '../../ui'
+import { Button, EmptyText, ErrorText, Heading, IconButton, Notice, Page, Panel, Row, Spinner, Stack, Text } from '../../ui'
 import { LoadMoreButton } from '../ListActions'
 import { TournamentCard } from './TournamentCard'
 import { TournamentDialog } from './TournamentDialog'
@@ -12,6 +12,8 @@ export type DeletedTournament = { id: string; name: string }
 
 type TournamentListProps = {
   source: TournamentSource
+  /** Shows their own unlisted tournaments too. */
+  currentUid: string | null
   tabs?: ReactNode
   onSelect: (id: string) => void
   /** The one that was just deleted. It is left out of the list. */
@@ -21,7 +23,7 @@ type TournamentListProps = {
   onNeedSignIn?: () => void
 }
 
-export function TournamentList({ source, tabs, onSelect, deleted, onDismissDeleted, onNeedSignIn }: TournamentListProps) {
+export function TournamentList({ source, currentUid, tabs, onSelect, deleted, onDismissDeleted, onNeedSignIn }: TournamentListProps) {
   const { t } = useTranslation()
   const [loaded, setTournaments] = useState<Tournament[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
@@ -32,7 +34,10 @@ export function TournamentList({ source, tabs, onSelect, deleted, onDismissDelet
   const [deletedId, setDeletedId] = useState(deleted?.id)
   // Stays out of the list after the notice is gone.
   if (deleted && deleted.id !== deletedId) setDeletedId(deleted.id)
-  const tournaments = loaded.filter((tournament) => tournament.id !== deletedId)
+  const isLeft = (tournament: Tournament) => tournament.id !== deletedId
+  const tournaments = loaded.filter(isLeft)
+  const [own, setOwn] = useState<Tournament[]>([])
+  const unlisted = own.filter(isLeft)
 
   const load = async (from: string | null) => {
     const id = ++latestLoad.current
@@ -54,6 +59,29 @@ export function TournamentList({ source, tabs, onSelect, deleted, onDismissDelet
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source])
+
+  useEffect(() => {
+    setOwn([])
+    if (!currentUid || !source.listOwnUnlisted) return
+    let current = true
+    void source.listOwnUnlisted().then(({ tournaments = [], error }) => {
+      if (!current) return
+      setOwn(tournaments)
+      if (error) setError(t('tournamentPage.listFailed'))
+    })
+    return () => {
+      current = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, currentUid])
+
+  const cards = (list: Tournament[]) => (
+    <Stack>
+      {list.map((tournament) => (
+        <TournamentCard key={tournament.id} tournament={tournament} onClick={() => onSelect(tournament.id)} />
+      ))}
+    </Stack>
+  )
 
   return (
     <Page
@@ -102,11 +130,14 @@ export function TournamentList({ source, tabs, onSelect, deleted, onDismissDelet
         </Panel>
       )}
 
-      <Stack>
-        {tournaments.map((tournament) => (
-          <TournamentCard key={tournament.id} tournament={tournament} onClick={() => onSelect(tournament.id)} />
-        ))}
-      </Stack>
+      {unlisted.length > 0 && (
+        <>
+          <Heading as="h2">{t('tournamentPage.yourUnlisted')}</Heading>
+          {cards(unlisted)}
+          <Heading as="h2">{t('tournamentPage.everyTournament')}</Heading>
+        </>
+      )}
+      {cards(tournaments)}
 
       {cursor && (
         <LoadMoreButton disabled={loading} onClick={() => void load(cursor)} />
@@ -114,6 +145,7 @@ export function TournamentList({ source, tabs, onSelect, deleted, onDismissDelet
 
       {createOpen && (
         <TournamentDialog
+          isLocal={source.isLocal}
           onClose={() => setCreateOpen(false)}
           onSubmit={async (details) => {
             const { tournament, error } = await source.create(details)

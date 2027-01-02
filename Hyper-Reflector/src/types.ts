@@ -81,6 +81,12 @@ export type Tournament = {
   gameName: string | null
   format: TournamentFormat
   organizerUid: string
+  /** They can run it too, but not cancel or delete it. */
+  coOrganizers?: { uid: string; userName: string }[]
+  /** Left out of the list, so only people with the link find it. */
+  unlisted?: boolean
+  /** Before the start, players say whether they are there. */
+  isCheckInOpen?: boolean
   maxParticipants: number | null
   /** 1, 3, 5 or 7 games. */
   bestOf?: number
@@ -114,6 +120,7 @@ export type TournamentRegistration = {
   userProfilePic?: string
   userTitle?: UserTitleData
   isDisqualified?: boolean
+  isCheckedIn?: boolean
   registeredAt?: number | null
 }
 

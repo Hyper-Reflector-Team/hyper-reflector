@@ -21,6 +21,7 @@ function toRequest(action: TournamentAction): { type: string; [field: string]: u
     }
     case 'addMockPlayers': return { type: 'add-mock-players', count: action.uids.length }
     case 'linkPlayer': return { type: 'link-player', uid: action.uid, accountUid: action.player.uid }
+    case 'addCoOrganizer': return { type: 'add-co-organizer', uid: action.player.uid }
     default: return { ...action, type: action.type.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`) }
   }
 }
@@ -56,6 +57,8 @@ export function createOnlineTournaments({ fetch, apiUrl, getIdToken }: Connectio
     },
     remove: id => act('delete', { tournamentId: id }),
     searchPlayers: query => act('search-players', { query }),
+    listOwnUnlisted: () => act('own-unlisted', {}),
+    getObsUrl: id => `${WEBSITE_URL}?t=${encodeURIComponent(id)}&obs`,
     getWebUrl: id => `${WEBSITE_URL}?t=${encodeURIComponent(id)}`,
   }
 }

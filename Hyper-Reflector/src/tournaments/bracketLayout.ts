@@ -55,7 +55,7 @@ export function layoutBracket(matches: TournamentMatch[]): BracketLayout {
       const row = type === 'round-robin' ? ROW : height / round.length
       labels.push({
         id: `${type}-${column}`,
-        textKey: roundNameKey(type, round[0].round, rounds.length, losers.length > 0, round[0].pool != null),
+        textKey: roundNameKey(type, round[0].round, rounds[rounds.length - 1][0].round, losers.length > 0, round[0].pool != null),
         round: round[0].round,
         x,
         y: labelTop,

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useTheme } from '@emotion/react'
 import styled from '@emotion/styled'
 import {
   DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent,
@@ -10,7 +11,8 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { GripVertical, X } from 'lucide-react'
 import type { TournamentRegistration } from '../../types'
-import { IconButton, Input, Stack } from '../../ui'
+import { Badge, Button, IconButton, Input, Stack } from '../../ui'
+import { isPresent } from '../../tournaments/tournamentRules'
 import { TournamentPlayerCard, hasRatings } from './TournamentPlayerCard'
 
 export const DragHandle = styled(GripVertical)`
@@ -33,6 +35,9 @@ const SeedInput = styled(Input)`
   &::-webkit-inner-spin-button { display: none; }
 `
 
+/** As wide as the longest thing it shows, so that nothing moves when someone checks in. */
+const CHECK_IN_WIDTH = 78
+
 type SeedRowProps = {
   player: TournamentRegistration
   seed: number
@@ -40,14 +45,36 @@ type SeedRowProps = {
   withRatings: boolean
   onMove: (seed: number) => void
   onRemove: () => void
+  showCheckIn: boolean
+  /** Leave out for those who can only see it. */
+  onCheckIn?: (isCheckedIn: boolean) => void
 }
 
-function SeedRow({ player, seed, editable, withRatings, onMove, onRemove }: SeedRowProps) {
+function SeedRow({ player, seed, editable, withRatings, onMove, onRemove, showCheckIn, onCheckIn }: SeedRowProps) {
   const { t } = useTranslation()
+  const theme = useTheme()
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: player.uid,
     disabled: !editable,
   })
+
+  const isHere = isPresent(player)
+  const checkIn = onCheckIn && !player.isMock ? (
+    <Button
+      type="button"
+      size="sm"
+      aria-pressed={isHere}
+      aria-label={t('tournamentPage.checkInPlayer', { name: player.userName })}
+      style={{ width: CHECK_IN_WIDTH, ...(isHere && { color: theme.colors.good }) }}
+      onClick={() => onCheckIn(!isHere)}
+    >
+      {t(isHere ? 'tournamentPage.isHere' : 'tournamentPage.checkIn')}
+    </Button>
+  ) : (
+    <span style={{ width: CHECK_IN_WIDTH, flexShrink: 0, textAlign: 'center' }}>
+      {isHere && <Badge tone="good">{t('tournamentPage.isHere')}</Badge>}
+    </span>
+  )
 
   return (
     <TournamentPlayerCard
@@ -91,16 +118,21 @@ function SeedRow({ player, seed, editable, withRatings, onMove, onRemove }: Seed
           />
         </>
       )}
-      end={editable && (
-        <IconButton
-          type="button"
-          size="sm"
-          variant="ghost"
-          aria-label={t('tournamentPage.removePlayer', { name: player.userName })}
-          onClick={onRemove}
-        >
-          <X size={13} />
-        </IconButton>
+      end={(showCheckIn || editable) && (
+        <>
+          {showCheckIn && checkIn}
+          {editable && (
+            <IconButton
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label={t('tournamentPage.removePlayer', { name: player.userName })}
+              onClick={onRemove}
+            >
+              <X size={13} />
+            </IconButton>
+          )}
+        </>
       )}
     />
   )
@@ -112,9 +144,12 @@ type SeedListProps = {
   editable: boolean
   onReorder: (uids: string[]) => void
   onRemove: (uid: string) => void
+  /** Shows who is there. */
+  showCheckIn?: boolean
+  onCheckIn: (uid: string, isCheckedIn: boolean) => void
 }
 
-export function SeedList({ players, editable, onReorder, onRemove }: SeedListProps) {
+export function SeedList({ players, editable, onReorder, onRemove, showCheckIn = false, onCheckIn }: SeedListProps) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -148,6 +183,8 @@ export function SeedList({ players, editable, onReorder, onRemove }: SeedListPro
               withRatings={withRatings}
               onMove={(seed) => move(i, seed - 1)}
               onRemove={() => onRemove(player.uid)}
+              showCheckIn={showCheckIn}
+              onCheckIn={editable ? (isCheckedIn) => onCheckIn(player.uid, isCheckedIn) : undefined}
             />
           ))}
         </Stack>

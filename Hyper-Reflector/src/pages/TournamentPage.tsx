@@ -53,6 +53,7 @@ export function TournamentPage({ view, onChangeView, onOpenProfile, currentUser,
     <TournamentList
       key={tab}
       source={source}
+      currentUid={currentUser?.uid ?? null}
       onSelect={(id) => {
         setDeleted(null);
         setSelectedId(id);

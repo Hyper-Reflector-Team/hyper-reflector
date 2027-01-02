@@ -2,12 +2,13 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ThemeProvider } from '@emotion/react'
 import styled from '@emotion/styled'
 import { loadThemePreference, resolveTheme, saveThemePreference, type ThemePreference } from './preference'
+import { ownProps } from './ownProps'
 import { UiThemeContext } from './useUiTheme'
 
-const Root = styled.div`
+const Root = styled('div', ownProps('isClear'))<{ isClear?: boolean }>`
   height: 100vh;
   color-scheme: ${({ theme }) => theme.scheme};
-  background: ${({ theme }) => theme.colors.background};
+  background: ${({ theme, isClear }) => (isClear ? 'transparent' : theme.colors.background)};
   color: ${({ theme }) => theme.colors.text};
   font-family: ${({ theme }) => theme.font.family};
   font-size: ${({ theme }) => theme.font.size.md};
@@ -19,7 +20,8 @@ const Root = styled.div`
   }
 `
 
-export function UiProvider({ children }: { children: ReactNode }) {
+/** `isClear` leaves out the background, for a page that is shown on top of something else. */
+export function UiProvider({ children, isClear }: { children: ReactNode; isClear?: boolean }) {
   const [preference, setPreference] = useState(loadThemePreference)
   const theme = useMemo(() => resolveTheme(preference), [preference])
 
@@ -38,7 +40,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
       }}
     >
       <ThemeProvider theme={theme}>
-        <Root>{children}</Root>
+        <Root isClear={isClear}>{children}</Root>
       </ThemeProvider>
     </UiThemeContext.Provider>
   )

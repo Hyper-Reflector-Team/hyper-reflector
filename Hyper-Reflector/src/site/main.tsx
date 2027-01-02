@@ -6,6 +6,7 @@ import { initReactI18next } from 'react-i18next'
 import en from '../locales/en.json'
 import ja from '../locales/ja.json'
 import { UiProvider } from '../ui'
+import { isObsPage } from './address'
 import { PoolsSite } from './PoolsSite'
 
 void i18n.use(initReactI18next).init({
@@ -17,7 +18,7 @@ void i18n.use(initReactI18next).init({
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <UiProvider>
+    <UiProvider isClear={isObsPage}>
       <PoolsSite />
     </UiProvider>
   </StrictMode>,

@@ -1,4 +1,4 @@
-import type { MatchScore, TournamentFormat, TournamentRegistration, TournamentStatus, TournamentView } from '../types'
+import type { MatchScore, Tournament, TournamentFormat, TournamentRegistration, TournamentStatus, TournamentView } from '../types'
 import {
   BEST_OF, MAX_PLAYERS, POOL_SIZES, advanceMatch, assignSlot, bringBackPlayer, checkScore, disqualifyPlayer, generateBracket, getBestOf, replacePlayer, revertMatch,
 } from './bracketEngine'
@@ -6,11 +6,13 @@ import {
 // The same rules as the backend's src/express-server/tournamentData.js, so a change can be shown before it is saved.
 
 export const MAX_PLAYER_NAME_LENGTH = 32
+export const MAX_CO_ORGANIZERS = 5
 
 export type TournamentDetails = {
   name: string
   description: string
   country: string | null
+  unlisted: boolean
   gameName: string
   maxParticipants: number | null
   startDate: string | null
@@ -34,6 +36,12 @@ export type TournamentAction =
   | { type: 'removePlayer'; uid: string }
   /** Best seed first. Remakes a bracket that was already made. */
   | { type: 'setSeeds'; uids: string[] }
+  | { type: 'setCheckIn'; open: boolean }
+  | { type: 'checkIn'; uid: string; isCheckedIn: boolean }
+  /** Removes everyone who did not check in. */
+  | { type: 'removeAbsent' }
+  | { type: 'addCoOrganizer'; player: { uid: string; userName: string } }
+  | { type: 'removeCoOrganizer'; uid: string }
   | { type: 'generateBracket' }
   | { type: 'start' }
   | { type: 'pause' }
@@ -69,6 +77,17 @@ const buildBracket = ({ tournament, registrations }: TournamentView) =>
 /** Changing the bracket type or the pools makes the bracket again, which would lose any results. */
 export const canChangeFormat = ({ tournament, registrations, matches }: TournamentView) =>
   NOT_FINISHED.includes(tournament.status) && !matches.some(m => m.status === 'reported') && getDisqualified(registrations).length === 0
+
+export const isOwner = (tournament: Tournament, uid: string | null) => !!uid && tournament.organizerUid === uid
+
+/** Everything but cancelling, deleting and choosing co-organizers. */
+export const canManage = (tournament: Tournament, uid: string | null) =>
+  isOwner(tournament, uid) || (!!uid && !!tournament.coOrganizers?.some(c => c.uid === uid))
+
+export const canCheckIn = (tournament: Tournament) => !!tournament.isCheckInOpen && NOT_STARTED.includes(tournament.status)
+
+/** Mock players are always there. */
+export const isPresent = (registration: TournamentRegistration) => !!registration.isCheckedIn || !!registration.isMock
 
 export const newGuestUid = () => `guest-${crypto.randomUUID()}`
 
@@ -125,8 +144,8 @@ export function applyAction(view: TournamentView, action: TournamentAction): Tou
     const old = registrations.find(r => r.uid === uid)
     if (!old) throw new Error('Player not found')
     if (registrations.some(r => r !== old && r.uid === player.uid)) throw new Error(`${player.userName} is already in this tournament`)
-    const { seed, registeredAt, isDisqualified } = old
-    const next = { ...makeRegistration(player), seed, registeredAt, ...(isDisqualified && { isDisqualified }) }
+    const { seed, registeredAt, isDisqualified, isCheckedIn } = old
+    const next = { ...makeRegistration(player), seed, registeredAt, ...(isDisqualified && { isDisqualified }), ...(isCheckedIn && { isCheckedIn }) }
     return {
       ...view,
       registrations: registrations.map(r => (r === old ? next : r)),
@@ -153,7 +172,7 @@ export function applyAction(view: TournamentView, action: TournamentAction): Tou
       requireStatus(['registration_open'])
       if (registrations.some(r => r.uid === action.player.uid)) throw new Error('Already registered')
       requireRoom()
-      return withPlayers([...registrations, makeRegistration(action.player)])
+      return withPlayers([...registrations, { ...makeRegistration(action.player), isCheckedIn: !!tournament.isCheckInOpen }])
     case 'withdraw':
       requireStatus(['registration_open'], 'The bracket has been made, so ask the organizer to remove you')
       return withPlayers(registrations.filter(r => r.uid !== action.uid))
@@ -187,13 +206,36 @@ export function applyAction(view: TournamentView, action: TournamentAction): Tou
           .map((r, i) => ({ ...r, seed: i + 1 })),
       )
     }
+    case 'setCheckIn':
+      requireStatus(NOT_STARTED, 'This tournament has already started')
+      return withTournament({ isCheckInOpen: action.open })
+    case 'checkIn':
+      requireStatus(NOT_STARTED, 'This tournament has already started')
+      if (!tournament.isCheckInOpen) throw new Error('Check-in is not open')
+      if (!registrations.some(r => r.uid === action.uid)) throw new Error('Player not found')
+      return { ...view, registrations: registrations.map(r => (r.uid === action.uid ? { ...r, isCheckedIn: action.isCheckedIn } : r)) }
+    case 'removeAbsent': {
+      requireStatus(NOT_STARTED, 'This tournament has already started')
+      if (!tournament.isCheckInOpen) throw new Error('Check-in is not open')
+      const present = registrations.filter(isPresent)
+      if (present.length === 0) throw new Error('Nobody has checked in yet')
+      return withPlayers(present)
+    }
+    case 'addCoOrganizer': {
+      const { coOrganizers = [] } = tournament
+      if (canManage(tournament, action.player.uid)) throw new Error(`${action.player.userName} already runs this tournament`)
+      if (coOrganizers.length >= MAX_CO_ORGANIZERS) throw new Error(`There can be up to ${MAX_CO_ORGANIZERS} co-organizers`)
+      return withTournament({ coOrganizers: [...coOrganizers, action.player] })
+    }
+    case 'removeCoOrganizer':
+      return withTournament({ coOrganizers: tournament.coOrganizers?.filter(c => c.uid !== action.uid) })
     case 'generateBracket':
       requireStatus(NOT_STARTED, 'This tournament has already started')
       return { ...withTournament({ status: 'seeding' }), matches: buildBracket(view) }
     case 'start':
       requireStatus(NOT_STARTED, 'This tournament has already started')
       return {
-        ...withTournament({ status: 'in_progress', startedAt: Date.now() }),
+        ...withTournament({ status: 'in_progress', isCheckInOpen: false, startedAt: Date.now() }),
         matches: tournament.status === 'registration_open' ? buildBracket(view) : matches,
       }
     case 'pause':
@@ -204,7 +246,7 @@ export function applyAction(view: TournamentView, action: TournamentAction): Tou
       return withTournament({ status: 'in_progress' })
     case 'cancel':
       requireStatus(NOT_FINISHED)
-      return withTournament({ status: 'cancelled', cancelledAt: Date.now() })
+      return withTournament({ status: 'cancelled', isCheckInOpen: false, cancelledAt: Date.now() })
     case 'assignSlot': {
       requireStatus(NOT_FINISHED, 'This tournament is over')
       const player = action.uid ? registrations.find(r => r.uid === action.uid) : null

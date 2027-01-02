@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Link, Pencil, RefreshCcw, Shuffle, Trash2 } from 'lucide-react'
+import { ArrowLeft, Link, Pencil, RefreshCcw, Shuffle, Trash2, Video } from 'lucide-react'
 import { getGameName } from '../../games'
-import { canChangeFormat, type TournamentAction } from '../../tournaments/tournamentRules'
+import { canChangeFormat, canCheckIn, canManage, isOwner, type TournamentAction } from '../../tournaments/tournamentRules'
 import type { TournamentSource } from '../../tournaments/tournamentSource'
 import { detectBrowserTimezone, formatInZone, formatViewerLocal } from '../../utils/timezone'
 import {
@@ -12,11 +12,15 @@ import { CountryText } from '../CountryText'
 import { AddPlayerBox } from './AddPlayerBox'
 import { BracketView } from './BracketView'
 import { getPoolCount } from '../../tournaments/bracketEngine'
+import { CheckInControls } from './CheckInControls'
 import { ConfirmButton } from './ConfirmButton'
+import { CoOrganizersButton } from './CoOrganizersButton'
+import { CopyButton } from './CopyButton'
 import { DisqualifyButton } from './DisqualifyButton'
 import { FORMAT_LABELS, matchLength } from './formats'
 import { PlayerCount } from './PlayerCount'
 import { PlayerCards } from './PlayerCards'
+import { RegistrationPanel } from './RegistrationPanel'
 import { SeedList } from './SeedList'
 import { StreamPanel } from './StreamPanel'
 import { STATUS } from './TournamentCard'
@@ -59,7 +63,6 @@ export function TournamentDetail({
   const [problem, setProblem] = useState<string | null>(null)
   const [editOpen, setEditOpen] = useState(false)
   const [mockCount, setMockCount] = useState('4')
-  const [linkCopied, setLinkCopied] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const isShown = useRef(true)
   useEffect(() => {
@@ -98,13 +101,15 @@ export function TournamentDetail({
   const poolCount = getPoolCount(registrations.length, tournament.format, tournament.poolSize)
   const notStarted = isOpen || status === 'seeding'
   const isFinished = status === 'completed' || status === 'cancelled'
-  const isOrganizer = source.isLocal || (!!currentUid && currentUid === tournament.organizerUid)
-  const isRegistered = !!currentUid && registrations.some((r) => r.uid === currentUid)
+  const isOrganizer = source.isLocal || canManage(tournament, currentUid)
+  const ownsIt = source.isLocal || isOwner(tournament, currentUid)
+  const coOrganizers = tournament.coOrganizers ?? []
 
   const setSeeds = (players: typeof registrations) => act({ type: 'setSeeds', uids: players.map((r) => r.uid) })
   const sortedBy = (value: (r: (typeof registrations)[number]) => number) =>
     [...registrations].sort((a, b) => value(a) - value(b))
 
+  const copyFailed = () => setProblem(t('tournamentPage.copyFailed'))
   const shownProblem = problem ?? error ?? (failed ? t('tournamentPage.refreshFailed') : null)
 
   const disqualify = (status === 'in_progress' || status === 'paused' || (status === 'completed' && registrations.some((r) => r.isDisqualified))) && (
@@ -128,16 +133,6 @@ export function TournamentDetail({
     onDeleted({ id: tournamentId, name: tournament.name })
   }
 
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(source.getWebUrl!(tournamentId))
-      setLinkCopied(true)
-      setTimeout(() => setLinkCopied(false), 2000)
-    } catch {
-      setProblem(t('tournamentPage.copyFailed'))
-    }
-  }
-
   return (
     <PlayerCards view={view} isOrganizer={isOrganizer} problem={shownProblem} onAct={act} onOpenProfile={onOpenProfile} onSearch={source.searchPlayers}>
     <Page
@@ -148,6 +143,7 @@ export function TournamentDetail({
       titleExtra={
         <>
           <Badge tone={STATUS[status].tone}>{t(STATUS[status].key)}</Badge>
+          {tournament.unlisted && <Badge title={t('tournamentPage.unlistedHint')}>{t('tournamentPage.unlisted')}</Badge>}
           {isOrganizer && (
             <IconButton
               type="button"
@@ -166,16 +162,20 @@ export function TournamentDetail({
         <>
           {saving && !source.isLocal && <Text role="status" size="sm" tone="muted">{t('tournamentPage.saving')}</Text>}
           {source.getWebUrl && (
-            <Button type="button" onClick={() => void copyLink()}>
-              <Link size={13} /> {linkCopied ? t('tournamentPage.linkCopied') : t('tournamentPage.copyLink')}
-            </Button>
+            <CopyButton
+              text={source.getWebUrl(tournamentId)}
+              icon={<Link size={13} />}
+              label={t('tournamentPage.copyLink')}
+              copiedLabel={t('tournamentPage.linkCopied')}
+              onFail={copyFailed}
+            />
           )}
           {!source.isLocal && (
             <Button type="button" onClick={() => void editor.reload()}>
               <RefreshCcw size={13} /> {t('playerProfilePage.refresh')}
             </Button>
           )}
-          {source.remove && isOrganizer && (
+          {source.remove && ownsIt && (
             <ConfirmButton
               label={<><Trash2 size={13} /> {t('tournamentPage.deleteTournament')}</>}
               confirmLabel={t('tournamentPage.clickAgainToDelete')}
@@ -197,6 +197,11 @@ export function TournamentDetail({
               </Text>
               {tournament.description && <Text as="p" tone="muted">{tournament.description}</Text>}
               {tournament.country && <Text as="p" size="sm" tone="muted"><CountryText code={tournament.country} /></Text>}
+              {coOrganizers.length > 0 && (
+                <Text as="p" size="sm" tone="muted">
+                  {t('tournamentPage.coOrganizedBy', { names: coOrganizers.map((c) => c.userName).join(', ') })}
+                </Text>
+              )}
               {tournament.startDate && (
                 <Text as="p" size="sm" tone="muted">
                   {t('tournamentPage.startsOn', { date: formatViewerLocal(tournament.startDate) })}
@@ -240,11 +245,32 @@ export function TournamentDetail({
                   </Button>
                 )}
                 {disqualify}
-                <ConfirmButton
-                  label={t('tournamentPage.cancelTournament')}
-                  confirmLabel={t('tournamentPage.clickAgainToCancel')}
-                  onConfirm={() => act({ type: 'cancel' })}
-                />
+                {!source.isLocal && (
+                  <CoOrganizersButton
+                    tournament={tournament}
+                    currentUid={currentUid}
+                    problem={shownProblem}
+                    onSearch={source.searchPlayers}
+                    onAct={act}
+                  />
+                )}
+                {source.getObsUrl && (
+                  <CopyButton
+                    text={source.getObsUrl(tournamentId)}
+                    icon={<Video size={13} />}
+                    label={t('tournamentPage.copyObsLink')}
+                    copiedLabel={t('tournamentPage.linkCopied')}
+                    title={t('tournamentPage.obsHint')}
+                    onFail={copyFailed}
+                  />
+                )}
+                {ownsIt && (
+                  <ConfirmButton
+                    label={t('tournamentPage.cancelTournament')}
+                    confirmLabel={t('tournamentPage.clickAgainToCancel')}
+                    onConfirm={() => act({ type: 'cancel' })}
+                  />
+                )}
               </Row>
               {notStarted && !source.isLocal && (
                 <Row>
@@ -281,32 +307,8 @@ export function TournamentDetail({
         </div>
       )}
 
-      {!source.isLocal && isOpen && (currentUid || onNeedSignIn) && (
-        <Panel>
-          <Row pad="lg" justify="space-between">
-            <Text tone="muted">
-              {isRegistered
-                ? t('tournamentPage.youAreRegistered')
-                : t('tournamentPage.statusRegistrationOpen')}
-            </Text>
-            <Button
-              type="button"
-              variant={isRegistered ? 'secondary' : 'primary'}
-              onClick={() => {
-                if (!currentUid) return onNeedSignIn?.()
-                act(
-                  isRegistered
-                    ? { type: 'withdraw', uid: currentUid }
-                    : { type: 'register', player: { uid: currentUid, userName: currentName || t('playerProfilePage.you') } },
-                )
-              }}
-            >
-              {isRegistered
-                ? t('tournamentPage.withdraw')
-                : currentUid ? t('tournamentPage.register') : t('tournamentPage.signInToRegister')}
-            </Button>
-          </Row>
-        </Panel>
+      {!source.isLocal && (
+        <RegistrationPanel view={view} currentUid={currentUid} currentName={currentName} onAct={act} onNeedSignIn={onNeedSignIn} />
       )}
 
       {notStarted && (
@@ -318,6 +320,7 @@ export function TournamentDetail({
               onAdd={(player) => act({ type: 'addPlayer', player })}
             />
           )}
+          {isOrganizer && registrations.length > 0 && <CheckInControls view={view} onAct={act} />}
           {isOrganizer && registrations.length > 1 && (
             <Stack>
               <Text as="p" size="sm" tone="muted">
@@ -348,6 +351,8 @@ export function TournamentDetail({
               editable={isOrganizer}
               onReorder={(uids) => act({ type: 'setSeeds', uids })}
               onRemove={(uid) => act({ type: 'removePlayer', uid })}
+              showCheckIn={canCheckIn(tournament)}
+              onCheckIn={(uid, isCheckedIn) => act({ type: 'checkIn', uid, isCheckedIn })}
             />
           )}
         </Section>
@@ -374,6 +379,7 @@ export function TournamentDetail({
           tournament={tournament}
           registrationCount={registrations.length}
           formatLocked={!canChangeFormat(view)}
+          isLocal={source.isLocal}
           onClose={() => setEditOpen(false)}
           onSubmit={async (details) => {
             if (!act({ type: 'update', details })) return editor.getState().error ?? false

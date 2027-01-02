@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEFAULT_GAME_ROM } from '../../games'
 import type { Tournament, TournamentFormat } from '../../types'
-import { Button, ErrorText, Field, FieldGroup, Grid, Input, Modal, Row, Select, Spinner, Stack, TextArea } from '../../ui'
+import { Button, Checkbox, ErrorText, Field, FieldGroup, Grid, Input, Modal, Row, Select, Spinner, Stack, Text, TextArea } from '../../ui'
 import { detectBrowserTimezone, utcInstantToZonedInputs, zonedTimeToUtcIso } from '../../utils/timezone'
 import { BEST_OF, MAX_PLAYERS, POOL_SIZES } from '../../tournaments/bracketEngine'
 import { MAX_STREAMS, cleanStreamLink } from '../../tournaments/streamLinks'
@@ -18,12 +18,14 @@ type TournamentDialogProps = {
   registrationCount?: number
   /** Results are in, so the bracket type can no longer change. */
   formatLocked?: boolean
+  /** Nobody else can see tournaments on this PC, so hiding one makes no sense. */
+  isLocal?: boolean
   onClose: () => void
   /** Resolves to false when it could not be saved, or to the reason why. */
   onSubmit: (details: NewTournament) => Promise<boolean | string>
 }
 
-export function TournamentDialog({ tournament, registrationCount = 0, formatLocked = false, onClose, onSubmit }: TournamentDialogProps) {
+export function TournamentDialog({ tournament, registrationCount = 0, formatLocked = false, isLocal = false, onClose, onSubmit }: TournamentDialogProps) {
   const { t } = useTranslation()
   const [initial] = useState(() => {
     const timezone = tournament?.timezone ?? detectBrowserTimezone()
@@ -32,6 +34,7 @@ export function TournamentDialog({ tournament, registrationCount = 0, formatLock
       name: tournament?.name ?? '',
       description: tournament?.description ?? '',
       country: tournament?.country ?? null,
+      unlisted: tournament?.unlisted ?? false,
       gameName: tournament?.gameName ?? DEFAULT_GAME_ROM,
       format: tournament?.format ?? ('single-elim' as TournamentFormat),
       maxParticipants: tournament?.maxParticipants != null ? String(tournament.maxParticipants) : '',
@@ -93,6 +96,7 @@ export function TournamentDialog({ tournament, registrationCount = 0, formatLock
       name,
       description: form.description.trim(),
       country: form.country,
+      unlisted: form.unlisted,
       gameName: form.gameName,
       format: form.format,
       maxParticipants,
@@ -221,6 +225,12 @@ export function TournamentDialog({ tournament, registrationCount = 0, formatLock
             onChange={(e) => update({ streams: e.target.value })}
           />
         </Field>
+        {!isLocal && (
+          <Stack gap="xs">
+            <Checkbox label={t('tournamentPage.unlistedOption')} checked={form.unlisted} onChange={(unlisted) => update({ unlisted })} />
+            <Text size="xs" tone="muted">{t('tournamentPage.unlistedHint')}</Text>
+          </Stack>
+        )}
       </Stack>
     </Modal>
   )

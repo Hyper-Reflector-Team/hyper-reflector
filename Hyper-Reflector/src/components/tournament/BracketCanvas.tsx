@@ -8,13 +8,14 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/base.css'
 import { Crosshair, Maximize2, Minimize2, Minus, Plus, Scan } from 'lucide-react'
-import { CARD, ROUND_GAP, layoutBracket } from '../../tournaments/bracketLayout'
+import { CARD, layoutBracket } from '../../tournaments/bracketLayout'
 import type { TournamentMatch } from '../../types'
-import { Button, Heading, IconButton, Panel, PanelHeader, Row, Stack, Text } from '../../ui'
+import { Button, IconButton, Panel, PanelHeader, Row, Stack } from '../../ui'
 import { FindPlayer } from './FindPlayer'
 import { findCurrentMatch } from '../../tournaments/pools'
 import { MatchCell, type BracketInfo } from './MatchCell'
 import { PopOutButton } from './PopOutButton'
+import { RoundLabel, linePath } from './bracketParts'
 
 const MIN_ZOOM = 0.15
 const MAX_ZOOM = 1.5
@@ -38,28 +39,10 @@ function MatchNodeView({ data }: NodeProps<MatchNode>) {
   )
 }
 
-function LabelNodeView({ data }: NodeProps<LabelNode>) {
-  const { t } = useTranslation()
-  const text = t(data.textKey, { number: data.round })
-  return data.round === undefined
-    ? <Heading as="h3" style={{ whiteSpace: 'nowrap' }}>{text}</Heading>
-    : <Text size="sm" tone="muted" style={{ whiteSpace: 'nowrap' }}>{text}</Text>
-}
+const LabelNodeView = ({ data }: NodeProps<LabelNode>) => <RoundLabel {...data} />
 
-/** Turns right before the next round, so a line never crosses a match. */
-function BracketEdge({ sourceX, sourceY, targetX, targetY, style }: EdgeProps) {
-  // Whole pixels, so that two lines meeting at a match lie exactly on top of each other.
-  const [y1, y2] = [Math.round(sourceY), Math.round(targetY)]
-  // Starts and ends just inside the border of the match, so there is no gap.
-  const [x1, x2] = [Math.floor(sourceX), Math.ceil(targetX)]
-  const turn = x2 - ROUND_GAP / 2
-  const corner = Math.min(6, Math.abs(y2 - y1) / 2)
-  const down = y2 > y1 ? corner : -corner
-  const path = y1 === y2
-    ? `M${x1},${y1} H${x2}`
-    : `M${x1},${y1} H${turn - corner} Q${turn},${y1} ${turn},${y1 + down} V${y2 - down} Q${turn},${y2} ${turn + corner},${y2} H${x2}`
-  return <BaseEdge path={path} style={style} interactionWidth={0} />
-}
+const BracketEdge = ({ sourceX, sourceY, targetX, targetY, style }: EdgeProps) =>
+  <BaseEdge path={linePath(sourceX, sourceY, targetX, targetY)} style={style} interactionWidth={0} />
 
 const nodeTypes = { match: MatchNodeView, label: LabelNodeView }
 const edgeTypes = { bracket: BracketEdge }

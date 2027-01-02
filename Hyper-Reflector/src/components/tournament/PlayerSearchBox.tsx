@@ -96,6 +96,7 @@ export function PlayerSearchBox({
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
+      if (items.length === 0) return
       const step = e.key === 'ArrowDown' ? 1 : -1
       setSelected((selected + step + items.length) % items.length)
       setOpen(true)
@@ -106,7 +107,9 @@ export function PlayerSearchBox({
     }
   }
 
-  const showOptions = !!onSearch && open && !!name
+  // Without an option for the name itself, there can be nothing to choose.
+  const showOptions = !!onSearch && open && !!name && (items.length > 0 || !isSearching)
+  const label = t(!onSearch ? 'tournamentPage.playerName' : firstOption || lastOption ? 'tournamentPage.searchPlayers' : 'tournamentPage.searchPlayersOnly')
 
   return (
     <Row
@@ -125,13 +128,13 @@ export function PlayerSearchBox({
           value={text}
           autoFocus={!!initialText}
           maxLength={MAX_PLAYER_NAME_LENGTH}
-          placeholder={onSearch ? t('tournamentPage.searchPlayers') : t('tournamentPage.playerName')}
-          aria-label={onSearch ? t('tournamentPage.searchPlayers') : t('tournamentPage.playerName')}
+          placeholder={label}
+          aria-label={label}
           autoComplete="off"
           role={onSearch && 'combobox'}
           aria-expanded={onSearch && showOptions}
           aria-controls={showOptions ? listId : undefined}
-          aria-activedescendant={showOptions ? `${listId}-${items.indexOf(choice)}` : undefined}
+          aria-activedescendant={showOptions && choice ? `${listId}-${items.indexOf(choice)}` : undefined}
           onFocus={(e) => {
             if (initialText && text === initialText) e.target.select()
             setOpen(true)
@@ -163,6 +166,7 @@ export function PlayerSearchBox({
                   {item.content}
                 </ListButton>
               ))}
+              {items.length === 0 && <Text as="p" size="sm" tone="muted" style={{ padding: 8 }}>{t('tournamentPage.noPlayersFound')}</Text>}
             </div>
           </FloatingBox>
         )}

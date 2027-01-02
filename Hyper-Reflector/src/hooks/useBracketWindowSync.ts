@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { onBracketReport, sendBracketView, useOpenBracket } from '../tournaments/bracketWindow'
 import { getTournamentEditor } from '../tournaments/tournamentEditor'
+import { canManage } from '../tournaments/tournamentRules'
 import { useTournamentSocket, type TournamentSocketTransport } from './useTournamentSocket'
 
 /** Keeps the bracket window up to date, and makes the changes asked for there. Works on any page of the app. */
@@ -23,7 +24,7 @@ export function useBracketWindowSync(currentUid: string | null, liveUpdates: Tou
         deleted,
         problem: error,
         currentUid,
-        isOrganizer: bracket.source.isLocal || (!!currentUid && currentUid === view?.tournament.organizerUid),
+        isOrganizer: bracket.source.isLocal || (!!view && canManage(view.tournament, currentUid)),
       }).catch(() => {})
     }
     show()

@@ -6,19 +6,19 @@ import { TournamentDetail } from '../components/tournament/TournamentDetail'
 import { TournamentList, type DeletedTournament } from '../components/tournament/TournamentList'
 import { createOnlineTournaments } from '../tournaments/onlineTournaments'
 import { Button, Modal, Row, Stack, Text, TiledBackground } from '../ui'
+import { isBracketWindow, isObsPage } from './address'
 import { auth, leave, signIn } from './auth'
 import { BracketPage } from './BracketPage'
+import { ObsPage } from './ObsPage'
 import { usePageRefresh } from './usePageRefresh'
 
-const REFRESH_MS = 15_000
+const REFRESH_MS = isObsPage ? 10_000 : 15_000
 
 const tournaments = createOnlineTournaments({
   fetch: (url, init) => window.fetch(url, init),
   apiUrl: import.meta.env.VITE_SITE_API_URL || 'https://server.hyper-reflector.com',
   getIdToken: async () => auth.currentUser?.getIdToken(),
 })
-
-const isBracketWindow = new URLSearchParams(window.location.search).has('bracket')
 
 async function popOut(id: string) {
   const address = `?t=${encodeURIComponent(id)}&bracket`
@@ -52,6 +52,7 @@ export function PoolsSite() {
   }
   const openSignIn = uid ? undefined : () => setSignInOpen(true)
 
+  if (isObsPage && selectedId) return <ObsPage source={tournaments} tournamentId={selectedId} refreshSignal={refresh} />
   if (isBracketWindow && selectedId) {
     return <BracketPage source={tournaments} tournamentId={selectedId} currentUid={uid} refreshSignal={refresh} />
   }
@@ -85,6 +86,7 @@ export function PoolsSite() {
           ) : (
             <TournamentList
               source={tournaments}
+              currentUid={uid}
               onSelect={(id) => {
                 setDeleted(null)
                 open(id)

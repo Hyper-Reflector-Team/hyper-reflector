@@ -23,6 +23,10 @@ export type TournamentSource = {
   send(id: string, action: TournamentAction): Result
   searchPlayers?(query: string): Result<{ players: FoundPlayer[] }>
   remove?(id: string): Result
+  /** The unlisted tournaments of whoever is signed in. */
+  listOwnUnlisted?(): Result<{ tournaments: Tournament[] }>
+  /** A page that only shows the bracket, for streaming software. */
+  getObsUrl?(id: string): string
   /** Where others can watch it. */
   getWebUrl?(id: string): string
 }

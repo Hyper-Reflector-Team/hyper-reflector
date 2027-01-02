@@ -499,3 +499,68 @@ test('stream links are understood, and play only where the site allows it', asyn
   assert.equal(on('http:', 'tauri.localhost'), null)
   assert.match(readStream('https://youtu.be/jfKfPfyJRdk', { protocol: 'http:', hostname: 'tauri.localhost' }).playerUrl, /nocookie.com\/embed\/jfKfPfyJRdk\?autoplay=1/)
 })
+
+test('players check in before the start, and the rest can be removed', async () => {
+  const { source, id } = await setUp(4)
+  const send = action => source.send(id, action)
+  const players = async () => (await ok(source.view(id))).registrations
+  const [first, second, third] = await players()
+  await fails(send({ type: 'checkIn', uid: first.uid, isCheckedIn: true }), /not open/)
+  await fails(send({ type: 'removeAbsent' }), /not open/)
+  await ok(send({ type: 'setCheckIn', open: true }))
+  await fails(send({ type: 'removeAbsent' }), /Nobody/)
+  await fails(send({ type: 'checkIn', uid: 'x', isCheckedIn: true }), /not found/)
+  for (const { uid } of [first, second, third]) await ok(send({ type: 'checkIn', uid, isCheckedIn: true }))
+  await ok(send({ type: 'checkIn', uid: second.uid, isCheckedIn: false }))
+  await ok(send({ type: 'removeAbsent' }))
+  assert.deepEqual((await players()).map(r => r.uid), [first.uid, third.uid])
+  await ok(source.start(id))
+  assert.equal((await ok(source.view(id))).tournament.isCheckInOpen, false)
+  await fails(send({ type: 'setCheckIn', open: true }), /already started/)
+})
+
+test('co-organizers run a tournament but do not own it', async () => {
+  const { applyAction, canManage, isOwner } = await load('tournamentRules.ts')
+  let view = { tournament: { status: 'seeding', organizerUid: 'me' }, registrations: [], matches: [] }
+  const add = uid => { view = applyAction(view, { type: 'addCoOrganizer', player: { uid, userName: uid } }) }
+  add('a')
+  assert(canManage(view.tournament, 'a') && !isOwner(view.tournament, 'a') && !canManage(view.tournament, 'b') && !canManage(view.tournament, null))
+  assert.throws(() => add('a'), /already/)
+  assert.throws(() => add('me'), /already/)
+  ;['b', 'c', 'd', 'e'].forEach(add)
+  assert.throws(() => add('f'), /up to 5/)
+  view = applyAction(view, { type: 'removeCoOrganizer', uid: 'a' })
+  assert(!canManage(view.tournament, 'a'))
+})
+
+test('the stream shows what is being played, and drops old rounds to stay readable', async () => {
+  const { getStreamParts, getZoom, layoutForStream } = await load('streamBracket.ts')
+  const { generateBracket, advanceMatch } = await load('bracketEngine.ts')
+  const space = { width: 1872, height: 980 }
+  const players = Array.from({ length: 32 }, (_, i) => ({ uid: `p${i}`, userName: `P${i}` }))
+  const play = (matches, part) => {
+    for (let next; (next = matches.find(m => part(m) && m.status === 'ready')); ) matches = advanceMatch(matches, next.id, next.slot1.uid).matches
+    return matches
+  }
+  let { matches } = generateBracket(players, 'double-elim', 8)
+  const keys = (status = 'in_progress') => getStreamParts({ status }, matches).map(p => p.key)
+  assert.deepEqual(keys(), ['pool-0', 'pool-1', 'pool-2', 'pool-3'])
+  matches = play(matches, m => m.pool === 1)
+  assert.deepEqual(keys(), ['pool-0', 'pool-2', 'pool-3'])
+  matches = play(matches, m => m.pool != null)
+  assert.deepEqual(keys(), ['finals'])
+  assert.deepEqual(keys('completed'), ['finals'])
+
+  for (const format of ['single-elim', 'double-elim']) {
+    let all = generateBracket(players, format).matches
+    assert.equal(layoutForStream(all, space).matches.length, all.length, 'nothing unfinished is left out')
+    all = play(all, m => m.bracketType === 'winners' && m.round <= 3 || m.bracketType === 'losers' && m.round <= 4)
+    const layout = layoutForStream(all, space)
+    const shown = layout.matches.map(p => p.match)
+    assert(all.every(m => shown.includes(m) || m.status === 'reported' || m.status === 'bye'))
+    assert(getZoom(layout, space) >= 0.75, `${format} ${getZoom(layout, space)}`)
+    const last = Math.max(...all.filter(m => m.bracketType === 'winners').map(m => m.round))
+    assert.match(layout.labels.find(l => l.id.startsWith('winners-') && l.round === last).textKey, /inals$/)
+    assert(layout.links.every(l => shown.includes(l.from) && shown.some(m => m.id === l.to)))
+  }
+})
