@@ -15,6 +15,7 @@ async function load(file) {
 const { groupPlayers, readMatches } = await load('lobbyMatches.ts')
 const { readStickerCode, stickerText } = await load('stickerCode.ts')
 const { groupMessages } = await load('groupMessages.ts')
+const { addEloChange, newEloMatch, summarizeElo } = await load('../match/eloSummary.ts')
 
 const matches = readMatches([
   { id: 'm1', gameName: 'vsavj', startedAt: 5, players: [{ uid: 'a', userName: 'A' }, { uid: 'b', userName: 'B' }], stream: { viewers: 2 } },
@@ -27,6 +28,11 @@ test('a player whose opponent is in another lobby is in a match, even when AFK',
   assert.equal(inMatch.length, 1)
   assert.equal(inMatch[0].elsewhere.userName, 'Far')
   assert.deepEqual([away.map((u) => u.uid), available.map((u) => u.uid)], [['y'], ['x']])
+})
+
+test('a player searching for a ranked match is listed apart, until the match starts', () => {
+  const { searching, available, inMatch } = groupPlayers([{ uid: 'q', isRankQueued: true }, { uid: 'x' }, { uid: 'c', isRankQueued: true, currentMatchId: 'm2' }], matches)
+  assert.deepEqual([searching.map((u) => u.uid), available.map((u) => u.uid), inMatch.length], [['q'], ['x'], 1])
 })
 
 test('two players of one match are paired, also while one still has a local match id', () => {
@@ -53,4 +59,20 @@ test('only a message that is nothing but a code is a sticker', () => {
   assert.equal(readStickerCode(stickerText('gg')), 'gg')
   assert.equal(readStickerCode(' :GG: '), 'gg')
   for (const text of ['gg', 'nice :gg:', ':gg: :gg:', '::', ':g g:', '12:30:45']) assert.equal(readStickerCode(text), undefined)
+})
+
+test('the Elo of a match adds up over its games', () => {
+  const change = (game, before, after, extra) => ({ matchId: 'm', game, before, after, won: after > before, opponentName: 'B', ...extra })
+  const messages = [change(1, 1200, 1216), change(1, 1200, 1216), change(2, 1216, 1199), change(3, 1199, 1216), change(4, 1216, 1232, { matchId: 'other' }), change(5, '1', null)]
+  const match = messages.reduce(addEloChange, newEloMatch('m'))
+  assert.deepEqual(summarizeElo(match), { before: 1200, after: 1216, wins: 2, losses: 1 })
+  assert.equal(match.opponentName, 'B')
+  assert.equal(summarizeElo(newEloMatch('m')), null)
+  assert.equal(addEloChange(null, change(1, 1, 2)), null)
+})
+
+test('players searching in other lobbies are listed once', () => {
+  const queue = [{ uid: 'a', isRankQueued: true }, { uid: 'z', isRankQueued: true }]
+  const { searching, available } = groupPlayers([{ uid: 'a', isRankQueued: true }, { uid: 'b' }], [], queue)
+  assert.deepEqual([searching.map((u) => u.uid), available.map((u) => u.uid)], [['a', 'z'], ['b']])
 })

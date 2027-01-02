@@ -5,7 +5,7 @@ import { isTauriEnv } from '../utils/pathSettings'
 const MAX_FAILURES = 2
 const MAX_MESSAGES = 100
 
-export type WatchState = Omit<StreamView, 'startMuted' | 'ownUid' | 'ownName' | 'mute'> & { matchId: string }
+export type WatchState = Omit<StreamView, 'startMuted' | 'ownUid' | 'ownName' | 'isStaff' | 'mute'> & { matchId: string }
 
 /**
  * Watches one match at a time in its own window. The server says when to connect, also after the

@@ -67,7 +67,7 @@ export function SpectatorChat({ view, onHide }: { view: StreamView | null; onHid
       </PanelBody>
       {canChat && (
         <PanelFooter>
-          {view.mute ? <MuteNotice mute={view.mute} /> : <ChatInput users={[]} currentUserUid={view.ownUid} onSend={sendMessage} />}
+          {view.mute ? <MuteNotice mute={view.mute} /> : <ChatInput users={[]} currentUserUid={view.ownUid} noCooldown={view.isStaff} onSend={sendMessage} />}
         </PanelFooter>
       )}
     </Panel>

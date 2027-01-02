@@ -32,6 +32,7 @@ export type StreamView = {
     messages: StreamChatMessage[]
     ownUid?: string
     ownName?: string
+    isStaff?: boolean
     mute?: Mute | null
 }
 

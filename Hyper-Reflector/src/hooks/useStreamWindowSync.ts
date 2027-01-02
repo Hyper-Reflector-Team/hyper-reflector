@@ -5,7 +5,7 @@ import type { V2User } from '../types'
 import type { MatchStreams } from './useMatchStreams'
 
 /** Keeps the stream window showing the match that is being watched. */
-export function useStreamWindowSync({ own, watch: { watching } }: MatchStreams, user: V2User | null, mute: Mute | null) {
+export function useStreamWindowSync({ own, watch: { watching } }: MatchStreams, user: V2User | null, mute: Mute | null, isStaff: boolean) {
   const ownUid = user?.uid
   const ownName = user?.userName
   // A mock match is already making the same sound on this PC.
@@ -14,10 +14,10 @@ export function useStreamWindowSync({ own, watch: { watching } }: MatchStreams, 
   useEffect(() => {
     if (!watching) return
     const { matchId: _, ...view } = watching
-    const show = () => void sendStreamView({ ...view, startMuted, ownUid, ownName, mute }).catch(() => {})
+    const show = () => void sendStreamView({ ...view, startMuted, ownUid, ownName, isStaff, mute }).catch(() => {})
     show()
     return onStreamReport((report) => {
       if (report.type === 'ready') show()
     })
-  }, [watching, startMuted, ownUid, ownName, mute])
+  }, [watching, startMuted, ownUid, ownName, isStaff, mute])
 }

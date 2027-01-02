@@ -37,8 +37,10 @@ export type MatchGroup = {
   match?: LobbyMatch
 }
 
-export function groupPlayers(users: V2User[], matches: LobbyMatch[]) {
+/** Everyone here by what they are doing. Players in the ranked queue are included from every lobby. */
+export function groupPlayers(users: V2User[], matches: LobbyMatch[], queue: V2User[] = []) {
   const available: V2User[] = []
+  const searching: V2User[] = []
   const away: V2User[] = []
   const groups = new Map<string, MatchGroup>()
   // Looked up by player, because our own match has a local id until the server's list arrives.
@@ -46,7 +48,7 @@ export function groupPlayers(users: V2User[], matches: LobbyMatch[]) {
 
   for (const user of users) {
     if (!user.currentMatchId) {
-      ;(user.isAfk ? away : available).push(user)
+      ;(user.isRankQueued ? searching : user.isAfk ? away : available).push(user)
       continue
     }
     const match = matchOf.get(user.uid)
@@ -56,9 +58,12 @@ export function groupPlayers(users: V2User[], matches: LobbyMatch[]) {
     groups.set(key, group)
   }
 
+  const here = new Set(users.map(({ uid }) => uid))
+  searching.push(...queue.filter(({ uid }) => !here.has(uid)))
+
   const inMatch = [...groups.values()].map((group) => {
     if (group.here.length > 1) return group
     return { ...group, elsewhere: group.match?.players.find(({ uid }) => uid !== group.here[0].uid) }
   })
-  return { available, away, inMatch }
+  return { available, searching, away, inMatch }
 }

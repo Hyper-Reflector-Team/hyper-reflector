@@ -84,3 +84,26 @@ export function ErrorText({ children }: { children?: React.ReactNode }) {
   if (!children) return null
   return <Text as="p" role="alert" size="sm" tone="bad" style={{ overflowWrap: 'anywhere' }}>{children}</Text>
 }
+
+const Track = styled.div`
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  background: ${({ theme }) => theme.colors.raised};
+  border-radius: ${({ theme }) => theme.radius.full};
+`
+
+const Fill = styled.div`
+  height: 100%;
+  background: ${({ theme }) => theme.colors.accent};
+  border-radius: inherit;
+`
+
+/** The value goes from 0 to 1. */
+export function ProgressBar({ value, label }: { value: number; label: string }) {
+  return (
+    <Track role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)}>
+      <Fill style={{ width: `${value * 100}%` }} />
+    </Track>
+  )
+}

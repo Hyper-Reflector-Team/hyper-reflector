@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { onAuthStateChanged } from "firebase/auth";
 import { AppLayout } from "./components/shell/AppLayout";
@@ -9,9 +9,11 @@ import { BannedScreen } from "./components/moderation/BannedScreen";
 import { OwnStreamBar } from "./components/stream/OwnStreamBar";
 import { ConnectionNotices } from "./components/shell/ConnectionNotices";
 import { useStreamWindowSync } from "./hooks/useStreamWindowSync";
+import { EloPopup } from "./components/shell/EloPopup";
 import { RankedMatchPopup } from "./components/shell/RankedMatchPopup";
 import { LobbySidebar } from "./components/lobby/LobbySidebar";
-import { MOCK_HOST_UID, isDebugLobbyId, withMockMatches } from "./debug/mockLobby";
+import { MOCK_HOST_UID, MOCK_SEARCHING_COUNT, isDebugLobbyId, withMockMatches } from "./debug/mockLobby";
+import { EloPreview } from "./debug/EloPreview";
 import { useMockTitles } from "./debug/useMockTitles";
 import { Centered, Row, StatusDot, Text, TiledBackground, UiProvider, type Tone } from "./ui";
 import { LobbyPage } from "./pages/LobbyPage";
@@ -86,6 +88,7 @@ function AppV2Inner() {
     lobbyList,
     selfPings,
     measuringUids,
+    searchingPlayers,
     challengedUids,
     unreachableUids,
     measurePingNow,
@@ -94,6 +97,7 @@ function AppV2Inner() {
     sendTournamentUnsubscribe,
     isInMatch,
     isRankQueued,
+    eloMatch,
     rankQueuePending,
     sendMessage,
     subscribeLobby,
@@ -124,7 +128,7 @@ function AppV2Inner() {
     connectionProblem,
     relayProblem,
   } = useWebSocket(user, notifMuted);
-  useStreamWindowSync(streams, user, mute);
+  useStreamWindowSync(streams, user, mute, isStaff(role));
 
   const isBanned = !!ban;
   const { leave: stopWatching } = streams.watch;
@@ -199,6 +203,11 @@ function AppV2Inner() {
     setViewedProfile(null);
     setPage("players");
   };
+
+  const searchingForGame = useMemo(
+    () => searchingPlayers.filter(({ gameName }) => gameName === rankQueueGame).map(({ user }) => user),
+    [searchingPlayers, rankQueueGame],
+  );
 
   const handleViewProfile = (uid: string) => {
     if (uid === user?.uid) return showPlayers("me");
@@ -341,8 +350,10 @@ function AppV2Inner() {
               onAdd={() => setLobbySelectorOpen(true)}
               onReorder={reorderLobbies}
               rankQueueGame={getGameName(rankQueueGame)}
+              searchingCount={searchingForGame.length + (isDebugLobby ? MOCK_SEARCHING_COUNT : 0)}
               isRankQueued={isRankQueued}
               isInMatch={isInMatch}
+              debugTools={isDebugLobby && <EloPreview onPreview={eloMatch.preview} />}
               matchesOffReason={isDebugLobby ? undefined : matchesOffReason}
               onToggleRankQueued={handleSetIsRankQueued}
             />
@@ -353,6 +364,7 @@ function AppV2Inner() {
               lobbyName={activeLobbyId}
               messages={messages}
               lobbyUsers={shownUsers}
+              searchingPlayers={searchingForGame}
               currentUser={effectiveUser}
               lobbyGame={activeLobby?.gameName}
               hostUid={activeLobby?.ownerUid ?? (isDebugLobby ? MOCK_HOST_UID : undefined)}
@@ -426,6 +438,10 @@ function AppV2Inner() {
           joinError={lobbyJoinError}
           onClearJoinError={clearLobbyJoinError}
         />
+      )}
+
+      {eloMatch.finished && !rankQueuePending && (
+        <EloPopup key={eloMatch.finished.matchId} match={eloMatch.finished} onClose={eloMatch.dismiss} />
       )}
 
       {rankQueuePending && (

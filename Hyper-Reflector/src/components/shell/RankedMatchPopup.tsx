@@ -1,27 +1,24 @@
 import { useEffect, useState } from 'react'
 import type { RankQueuePendingData } from '../../hooks/useWebSocket'
 import { Button, Grid, Modal, Stack, Text } from '../../ui'
-import { useConnectionLabel } from '../../hooks/useConnectionLabel'
+import { ConnectionType } from '../ConnectionType'
 import { CountryFlag } from '../CountryFlag'
 import { PlayerName } from '../PlayerName'
 import { Rating } from '../Rating'
+import { PingBars } from '../lobby/PingBars'
+import { PingText } from '../lobby/PingText'
 
 const secondsUntil = (time: number) => Math.max(0, Math.ceil((time - Date.now()) / 1000))
 
-function pingText(ping: number | null) {
-  if (ping === null) return null
-  return ping === 0 ? '< 1 ms' : `${Math.round(ping)} ms`
-}
-
 function Side({ player }: { player: RankQueuePendingData['playerA'] }) {
-  const connection = useConnectionLabel(player.connectionQuality)
   return (
     <Stack align="center" gap="xs">
       <CountryFlag code={player.countryCode} className="h-5" />
-      <PlayerName name={player.userName} extra={connection}>
+      <PlayerName name={player.userName}>
         <Text bold size="lg" truncate>{player.userName}</Text>
       </PlayerName>
       <Rating elo={player.accountElo} size={32} />
+      <ConnectionType quality={player.connectionQuality} />
     </Stack>
   )
 }
@@ -30,7 +27,7 @@ type RankedMatchPopupProps = { data: RankQueuePendingData; onAccept: () => void;
 
 export function RankedMatchPopup({ data, onAccept, onDecline }: RankedMatchPopupProps) {
   const [countdown, setCountdown] = useState(() => secondsUntil(data.expiresAt))
-  const ping = pingText(data.playerA.ping)
+  const ping = { ping: data.playerA.ping, source: data.playerA.pingSource }
 
   useEffect(() => {
     const id = setInterval(() => setCountdown(secondsUntil(data.expiresAt)), 500)
@@ -49,11 +46,12 @@ export function RankedMatchPopup({ data, onAccept, onDecline }: RankedMatchPopup
         </>
       }
     >
-      <Grid columns="1fr 60px 1fr" style={{ alignItems: 'center' }}>
+      <Grid columns="1fr 84px 1fr" style={{ alignItems: 'center' }}>
         <Side player={data.playerA} />
-        <Stack align="center" gap="none">
+        <Stack align="center" gap="xs">
           <Text bold tone="muted">VS</Text>
-          {ping && <Text size="xs" tone="muted">{ping}</Text>}
+          <PingBars {...ping} />
+          <PingText {...ping} size="xs" />
         </Stack>
         <Side player={data.playerB} />
       </Grid>

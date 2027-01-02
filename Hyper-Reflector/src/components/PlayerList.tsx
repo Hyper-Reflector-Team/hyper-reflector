@@ -1,8 +1,10 @@
 import { useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { isMockUserId } from '../match'
 import type { ModerationTools } from '../moderation/types'
+import { useSettingsStore } from '../state/store'
 import type { V2User } from '../types'
 import { EmptyText, Panel, PanelBody, PanelHeader, PlayerRow } from '../ui'
 import { groupPlayers, type LobbyMatch } from '../utils/lobbyMatches'
@@ -30,6 +32,34 @@ const AwayPlayer = styled.div`
   padding: 0 ${({ theme }) => theme.space.sm};
 `
 
+const SearchingBox = styled.section`
+  flex-shrink: 0;
+  border-top: 1px solid ${({ theme }) => theme.colors.border};
+`
+
+const FoldButton = styled.button`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 42px;
+  padding: 0 ${({ theme }) => theme.space.lg};
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: ${({ theme }) => theme.font.weight.bold};
+  cursor: pointer;
+
+  &:hover { background: ${({ theme }) => theme.colors.raised}; }
+  &:focus-visible { outline: 2px solid ${({ theme }) => theme.colors.text}; outline-offset: -2px; }
+`
+
+const SearchingPlayers = styled(GroupBody)`
+  max-height: 180px;
+  overflow-y: auto;
+`
+
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title}>
@@ -42,6 +72,8 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 type PlayerListProps = {
   users: V2User[]
   currentUser?: V2User | null
+  /** In the ranked queue, from any lobby. */
+  searchingPlayers: V2User[]
   lobbyGame?: string
   hostUid?: string
   onViewProfile?: (uid: string) => void
@@ -61,35 +93,42 @@ type PlayerListProps = {
 }
 
 export function PlayerList({
-  users, currentUser, lobbyGame, hostUid, onViewProfile, onChallenge, challengeDisabled, challengedUids, matchesOffReason, measuringUids, unreachableUids,
+  users, searchingPlayers, currentUser, lobbyGame, hostUid, onViewProfile, onChallenge, challengeDisabled, challengedUids, matchesOffReason, measuringUids, unreachableUids,
   onMeasurePing, matches, onWatchMatch, onWatchMock, mockTools, moderation,
 }: PlayerListProps) {
   const { t } = useTranslation()
-  const { available, away, inMatch } = useMemo(() => groupPlayers(users, matches), [users, matches])
+  const showSearching = useSettingsStore((s) => s.showSearchingPlayers)
+  const setShowSearching = useSettingsStore((s) => s.setShowSearchingPlayers)
+  const Chevron = showSearching ? ChevronDown : ChevronUp
+  const { available, searching, away, inMatch } = useMemo(() => groupPlayers(users, matches, searchingPlayers), [users, matches, searchingPlayers])
+  const hereUids = useMemo(() => new Set(users.map(({ uid }) => uid)), [users])
+
+  // Players who are searching turn down every challenge, so they don't get a button for it.
+  const renderPlayer = (user: V2User) => (
+    <LobbyPlayer
+      key={user.uid}
+      user={user}
+      currentUser={currentUser}
+      isHost={user.uid === hostUid}
+      showStreak={!lobbyGame || lobbyGame === STREAK_GAME}
+      challengeDisabled={challengeDisabled}
+      challenged={challengedUids.has(user.uid)}
+      matchesOffReason={isMockUserId(user.uid) ? undefined : matchesOffReason}
+      measuring={measuringUids?.has(user.uid)}
+      unreachable={unreachableUids?.has(user.uid)}
+      onViewProfile={onViewProfile}
+      onChallenge={user.isRankQueued ? undefined : onChallenge}
+      onMeasurePing={hereUids.has(user.uid) ? onMeasurePing : undefined}
+      moderation={moderation}
+    />
+  )
 
   return (
     <Panel>
       <PanelBody style={{ padding: 0 }}>
         <Group title={t('playerList.playersCount', { count: available.length })}>
           {users.length === 0 && <EmptyText>{t('playerList.noPlayersInLobby')}</EmptyText>}
-          {available.map((user) => (
-            <LobbyPlayer
-              key={user.uid}
-              user={user}
-              currentUser={currentUser}
-              isHost={user.uid === hostUid}
-              showStreak={!lobbyGame || lobbyGame === STREAK_GAME}
-              challengeDisabled={challengeDisabled}
-              challenged={challengedUids.has(user.uid)}
-              matchesOffReason={isMockUserId(user.uid) ? undefined : matchesOffReason}
-              measuring={measuringUids?.has(user.uid)}
-              unreachable={unreachableUids?.has(user.uid)}
-              onViewProfile={onViewProfile}
-              onChallenge={onChallenge}
-              onMeasurePing={onMeasurePing}
-              moderation={moderation}
-            />
-          ))}
+          {available.map((user) => renderPlayer(user))}
         </Group>
 
         {inMatch.length > 0 && (
@@ -127,6 +166,16 @@ export function PlayerList({
           </Group>
         )}
       </PanelBody>
+
+      {searching.length > 0 && (
+        <SearchingBox aria-label={t('playerList.searchingCount', { count: searching.length })}>
+          <FoldButton type="button" aria-expanded={showSearching} onClick={() => setShowSearching(!showSearching)}>
+            {t('playerList.searchingCount', { count: searching.length })}
+            <Chevron size={14} />
+          </FoldButton>
+          {showSearching && <SearchingPlayers>{searching.map((user) => renderPlayer(user))}</SearchingPlayers>}
+        </SearchingBox>
+      )}
     </Panel>
   )
 }

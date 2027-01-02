@@ -6,7 +6,6 @@ export const Popover = styled.div`
   z-index: 20;
   overflow: hidden;
   background: ${({ theme }) => theme.colors.panel};
-  border: 1px solid ${({ theme }) => theme.colors.border};
+  border: 1px solid ${({ theme }) => theme.colors.muted};
   border-radius: ${({ theme }) => theme.radius.md};
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 `

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { css, keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
@@ -6,7 +6,7 @@ import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type D
 import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers'
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Lock, Plus, X } from 'lucide-react'
+import { Lock, Plus, Users, X } from 'lucide-react'
 import type { V2Lobby, V2Message } from '../../types'
 import {
   Button, IconButton, ListButton, Panel, PanelBody, PanelFooter, PanelHeader, Row, Stack, StatusDot, Text,
@@ -28,6 +28,18 @@ const pulse = keyframes`
 
 const QueueButton = styled(Button)`
   ${({ 'aria-pressed': queued }) => queued && css`animation: ${pulse} 1.4s ease-in-out infinite;`}
+`
+
+const SearchingCount = styled.span`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 4px;
+  min-width: 36px;
+  color: ${({ theme }) => theme.colors.muted};
+  font-size: ${({ theme }) => theme.font.size.sm};
+  font-variant-numeric: tabular-nums;
 `
 
 type SortableLobbyProps = {
@@ -122,15 +134,18 @@ type LobbySidebarProps = {
   onAdd: () => void
   onReorder: (ids: string[]) => void
   rankQueueGame: string
+  /** Players in the queue for that game, in any lobby. */
+  searchingCount: number
   isRankQueued: boolean
   isInMatch: boolean
   matchesOffReason?: string
   onToggleRankQueued: (queued: boolean) => void
+  debugTools?: ReactNode
 }
 
 export function LobbySidebar({
   lobbies, subscribedLobbyIds, activeLobbyId, allLobbyMessages, onSelect, onLeave, onAdd, onReorder,
-  rankQueueGame, isRankQueued, isInMatch, matchesOffReason, onToggleRankQueued,
+  rankQueueGame, searchingCount, isRankQueued, isInMatch, matchesOffReason, onToggleRankQueued, debugTools,
 }: LobbySidebarProps) {
   const { t } = useTranslation()
   const unread = useUnreadLobbies(allLobbyMessages, activeLobbyId)
@@ -191,18 +206,25 @@ export function LobbySidebar({
       </PanelBody>
       <PanelFooter>
         <Stack grow gap="xs">
+          {debugTools}
           <Text size="xs" tone="muted">{rankQueueGame}</Text>
-          <QueueButton
-            type="button"
-            variant="primary"
-            block
-            aria-pressed={isRankQueued}
-            disabled={isInMatch || (!!matchesOffReason && !isRankQueued)}
-            title={isInMatch ? t('header.cannotQueueInMatch') : matchesOffReason}
-            onClick={() => onToggleRankQueued(!isRankQueued)}
-          >
-            {isRankQueued ? t('header.searching') : t('header.rankedQueue')}
-          </QueueButton>
+          <Row>
+            <QueueButton
+              type="button"
+              variant="primary"
+              block
+              aria-pressed={isRankQueued}
+              disabled={isInMatch || (!!matchesOffReason && !isRankQueued)}
+              title={isInMatch ? t('header.cannotQueueInMatch') : matchesOffReason}
+              onClick={() => onToggleRankQueued(!isRankQueued)}
+            >
+              {isRankQueued ? t('header.searching') : t('header.rankedQueue')}
+            </QueueButton>
+            <SearchingCount title={t('header.searchingCount', { count: searchingCount })}>
+              <Users size={14} aria-hidden="true" />
+              <span aria-label={t('header.searchingCount', { count: searchingCount })}>{searchingCount}</span>
+            </SearchingCount>
+          </Row>
         </Stack>
       </PanelFooter>
     </Panel>

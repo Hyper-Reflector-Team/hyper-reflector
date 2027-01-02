@@ -66,7 +66,11 @@ type SettingsState = {
     romPath: string
     setRomPath: (path: string) => void
     rankQueueGame: string
+    codeMatchGame: string
+    showSearchingPlayers: boolean
+    setShowSearchingPlayers: (v: boolean) => void
     setRankQueueGame: (rom: string) => void
+    setCodeMatchGame: (rom: string) => void
     isAfkPref: boolean
     setIsAfkPref: (v: boolean) => void
     // ReplayAppliance test harness (Lab page)
@@ -229,7 +233,11 @@ export const useSettingsStore = create<SettingsState>()(
             romPath: '',
             setRomPath: (path) => set({ romPath: path }),
             rankQueueGame: 'sfiii3nr1',
+            codeMatchGame: 'sfiii3nr1',
+            showSearchingPlayers: false,
+            setShowSearchingPlayers: (v) => set({ showSearchingPlayers: v }),
             setRankQueueGame: (rom) => set({ rankQueueGame: rom }),
+            setCodeMatchGame: (rom) => set({ codeMatchGame: rom }),
             isAfkPref: false,
             setIsAfkPref: (v) => set({ isAfkPref: v }),
             replayAppliancePath: '',

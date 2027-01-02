@@ -417,6 +417,15 @@
     "invalidChars": "Letters, numbers, spaces, _ and - only.",
     "inappropriateName": "Please choose a different name."
   },
+  "eloPopup": {
+    "title": "対戦結果",
+    "versus": "vs {{name}}",
+    "score": "{{wins}}勝 · {{losses}}敗",
+    "rankUp": "ランクアップ！ {{rank}}",
+    "toNext": "{{rank}}まであと{{elo}} Elo",
+    "highest": "最高ランク",
+    "continue": "続ける"
+  },
   "ranks": {
     "bronze": "ブロンズ",
     "silver": "シルバー",
@@ -428,6 +437,7 @@
   "playerList": {
     "guest": "ゲスト",
     "lobbyHost": "ロビーのホスト",
+    "searchingCount": "ランク対戦を検索中 ({{count}})",
     "justStarted": "開始したばかり",
     "matchMinutes": "{{count}}分",
     "estimating": "測定中…",
@@ -436,8 +446,6 @@
     "lessThanOneMs": "< 1 ms",
     "pingMs": "{{ms}} ms",
     "you": "(you)",
-    "searchingForRankedMatch": "Searching for ranked match",
-    "searching": "Searching",
     "elo": "{{elo}} Elo",
     "streakCount": "{{count}} streak",
     "unmuteToChallenge": "Unmute to challenge",
@@ -486,6 +494,8 @@
     "joinAnotherLobby": "Join another lobby",
     "rankedQueue": "Ranked Queue",
     "searching": "Searching...",
+    "searchingCount_one": "{{count}}人がランク対戦を検索中",
+    "searchingCount_other": "{{count}}人がランク対戦を検索中",
     "cannotQueueInMatch": "Cannot queue while in a match",
     "notifications": "Notifications",
     "profile": "Profile",
@@ -510,7 +520,6 @@
   },
   "codeMatch": {
     "title": "コードで対戦",
-    "accountSubtitle": "コードで友達を招待できます。相手にアカウントは必要ありません。",
     "guestSubtitle": "アカウントは不要です。この対戦はEloや履歴に反映されません。",
     "name": "名前（任意）",
     "guest": "ゲスト",
@@ -518,10 +527,12 @@
     "create": "コードを作成",
     "createTitle": "コードを作成する",
     "joinTitle": "コードで参加する",
-    "connection": "接続",
-    "enterCode": "コードをお持ちですか？",
+    "code": "コード",
+    "createHint": "友達にアカウントは必要ありません。",
+    "joinHint": "友達から届いたコードを入力してください。",
+    "timeLeft": "残り {{time}}",
     "join": "対戦に参加",
-    "shareCode": "このコードを相手に送ってください。1回限り、10分間有効です。",
+    "shareCode": "このコードを友達に送ってください。1回限り有効です。",
     "copy": "コードをコピー",
     "copied": "コピーしました",
     "cancel": "キャンセル",
@@ -546,7 +557,7 @@
       "relay-unavailable": "現在Cloudflareを利用できないため、対戦を開始できません。後でもう一度お試しください。"
     },
     "direct": "直接接続する",
-    "directNotice": "対戦はCloudflareを経由するため、IPアドレスは相手に知られません。両方がこの設定をオンにした場合、または相手がアカウントを持っていない場合のみ直接接続し、お互いのIPアドレスが見えます。"
+    "directNotice": "両方がオンにした場合、または友達がアカウントを持っていない場合のみ直接接続し、お互いのIPアドレスが見えます。それ以外の対戦はCloudflareを経由し、IPアドレスは隠されます。"
   },
   "nav": {
     "menu": "メインメニュー",
@@ -709,6 +720,7 @@
   "connection": {
     "wifi": "Wi-Fi接続",
     "wired": "有線接続",
+    "unknown": "接続方法は不明",
     "unstable": "不安定",
     "loss": "パケットの{{percent}}%が失われています",
     "spikes": "ラグが頻発しています",

@@ -22,7 +22,9 @@ import { useMatchRelay } from './useMatchRelay'
 import { useSentChallenges } from './useSentChallenges'
 import { usePings } from './usePings'
 import { useConnectionProblem } from './useConnectionProblem'
+import { useEloMatch } from './useEloMatch'
 import { useRelayTest } from './useRelayTest'
+import { useRequeue } from './useRequeue'
 import { useRights } from './useRights'
 import { DEFAULT_GAME_ROM } from '../games'
 import { answerMockChallenge, MOCK_CHALLENGERS, MOCK_USER_1, MOCK_USER_2, getMockUser, isDebugLobbyId, startingMessages, withMockUsers } from '../debug/mockLobby'
@@ -49,6 +51,9 @@ const MAX_MESSAGES = 50
 const MAX_SUBSCRIPTIONS = 5
 const STORAGE_KEY = 'v2_subscribed_lobbies'
 const PASSWORDS_STORAGE_KEY = 'v2_lobby_passwords'
+
+/** Someone in the ranked queue, from any lobby. */
+type SearchingPlayer = { user: V2User; gameName: string }
 
 type MockLaunch = { opponent: V2User; gameName: string | null; playerSlot: 0 | 1; playerName?: string; mustRecord?: boolean; watchOnly?: boolean; relayed?: boolean }
 
@@ -129,6 +134,7 @@ type RankedPlayer = {
   countryCode: string
   accountElo: number
   ping: number | null
+  pingSource?: 'measured' | 'estimated'
   connectionQuality?: ConnectionQuality
 }
 
@@ -161,6 +167,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
   const [lobbyList, setLobbyList] = useState<V2Lobby[]>([])
   const [isInMatch, setIsInMatch] = useState(false)
   const [isRankQueued, setIsRankQueued] = useState(false)
+  const [searchingPlayers, setSearchingPlayers] = useState<SearchingPlayer[]>([])
   const isRankQueuedRef = useRef(false)
   // Tournament viewer relay: tournamentId -> timestamp of the last change signal
   // received for it. useTournamentSocket watches this to know when to refetch.
@@ -191,6 +198,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
   const pendingChallengesRef = useRef(new Map<string, string>())
   const pendingByUserRef = useRef(new Map<string, string>())
   const sentChallenges = useSentChallenges()
+  const eloMatch = useEloMatch(isInMatch)
   const sentMatchRequestRef = useRef(new Set<string>())
   const outgoingChallengeStatusMsgRef = useRef(new Map<string, string>())
   const rankQueuePendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -270,6 +278,19 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     } catch {}
   }, [])
 
+  const joinRankQueue = useCallback((): void => {
+    if (!userRef.current) return
+    isRankQueuedRef.current = true
+    setIsRankQueued(true)
+    sendRankQueueJoin()
+  }, [sendRankQueueJoin])
+
+  const requeueAfterElo = useRequeue({
+    isShowingElo: !!eloMatch.finished,
+    isBusy: isInMatch || isRankQueued || !!rankQueuePending,
+    join: joinRankQueue,
+  })
+
   const setIsInMatchBoth = useCallback((val: boolean, opponentUid?: string) => {
     isInMatchRef.current = val
     setIsInMatch(val)
@@ -280,11 +301,8 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       const socket = socketRef.current
       const currentUser = userRef.current
       if (wasRankedMatchRef.current) {
-        // Ranked match ended — re-queue the player automatically
         wasRankedMatchRef.current = false
-        isRankQueuedRef.current = true
-        setIsRankQueued(true)
-        sendRankQueueJoin()
+        requeueAfterElo()
       } else if (isRankQueuedRef.current) {
         // Challenge match ended while rank-queued — clear the queue
         isRankQueuedRef.current = false
@@ -502,6 +520,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       connectionLost()
       streamsLost()
       setStatus('disconnected')
+      setSearchingPlayers([])
       setIsJoined(false)
 
       if (!userRef.current) return
@@ -612,6 +631,18 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
             setLobbyList(nextList)
             break
           }
+
+          case 'rank-queue':
+            if (!Array.isArray(payload.players)) break
+            setSearchingPlayers(payload.players.flatMap((player: any) => {
+              const searching = normalizeUser(player)
+              return searching ? [{ user: searching, gameName: String(player.gameName) }] : []
+            }))
+            break
+
+          case 'rating-changed':
+            eloMatch.receive(payload)
+            break
 
           case 'rate-limited':
             addSystemMessage(i18n.t(payload.action === 'new-lobby' ? 'appV2.tooManyLobbies' : 'stream.chatTooFast'))
@@ -870,6 +901,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
             activeMatchIdRef.current = matchId
             // Results need two accounts, so matches against guests are never uploaded.
             matchReportRef.current = hasGuest ? null : createMatchReport(matchId, start.ticket, start.gameName)
+            eloMatch.start(matchId)
             setIsInMatchBoth(true, opponentUid)
             matchStarted(matchId)
             try {
@@ -944,6 +976,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       }
       socket.close()
       if (socketRef.current === socket) socketRef.current = null
+      setSearchingPlayers([])
       setIsJoined(false)
     }
   }, [user?.uid, reconnectTick, setLobbyUsersForId, addMessageToLobby, setActiveLobbyIdBoth, setIsInMatchBoth, sendOnSocket, addSystemMessage, updateChallengeMessage, clearRankQueuePending, sendRankQueueJoin, resolveUserNameForUid, removeMessage, handleRightsMessage, resetRights, connectRelay, finishRelay, handleRelayMessage])
@@ -1345,8 +1378,8 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
         clearRankQueuePending()
         setRankQueuePending({
           matchId: mockMatchId,
-          playerA: { uid: myUser.uid, userName: myUser.userName, countryCode: myUser.countryCode, accountElo: myUser.accountElo, ping: 46 },
-          playerB: { uid: mockUser.uid, userName: mockUser.userName, countryCode: mockUser.countryCode, accountElo: mockUser.accountElo, ping: 46, connectionQuality: mockUser.connectionQuality },
+          playerA: { uid: myUser.uid, userName: myUser.userName, countryCode: myUser.countryCode, accountElo: myUser.accountElo, ping: 46, pingSource: 'measured', connectionQuality: myUser.connectionQuality },
+          playerB: { uid: mockUser.uid, userName: mockUser.userName, countryCode: mockUser.countryCode, accountElo: mockUser.accountElo, ping: 46, pingSource: 'measured', connectionQuality: mockUser.connectionQuality },
           expiresAt: Date.now() + 30_000,
           isMock: true,
         })
@@ -1391,10 +1424,8 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       } catch {}
     }
 
-    isRankQueuedRef.current = true
-    setIsRankQueued(true)
-    sendRankQueueJoin()
-  }, [clearRankQueuePending, sendRankQueueJoin])
+    joinRankQueue()
+  }, [clearRankQueuePending, joinRankQueue])
 
   const setAfk = useCallback((val: boolean): void => {
     const socket = socketRef.current
@@ -1544,7 +1575,9 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     lobbyList,
     isInMatch,
     isRankQueued,
+    searchingPlayers,
     selfPings,
+    eloMatch,
     rankQueuePending,
     sendMessage,
     subscribeLobby,

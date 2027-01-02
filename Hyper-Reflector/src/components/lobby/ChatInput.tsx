@@ -18,7 +18,7 @@ const SendButton = styled(Button)`
 type ChatInputProps = {
   users: V2User[]
   currentUserUid?: string
-  /** The lobby's owner doesn't have to wait between messages. */
+  /** The lobby's owner and moderators don't have to wait between messages. */
   noCooldown?: boolean
   onSend: (text: string) => boolean
 }

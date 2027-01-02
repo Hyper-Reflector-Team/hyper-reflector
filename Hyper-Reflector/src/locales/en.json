@@ -417,6 +417,15 @@
     "invalidChars": "Letters, numbers, spaces, _ and - only.",
     "inappropriateName": "Please choose a different name."
   },
+  "eloPopup": {
+    "title": "Match result",
+    "versus": "vs {{name}}",
+    "score": "Won {{wins}} · Lost {{losses}}",
+    "rankUp": "Rank up! {{rank}}",
+    "toNext": "{{elo}} Elo to {{rank}}",
+    "highest": "Highest rank",
+    "continue": "Continue"
+  },
   "ranks": {
     "bronze": "Bronze",
     "silver": "Silver",
@@ -428,6 +437,7 @@
   "playerList": {
     "guest": "Guest",
     "lobbyHost": "Lobby host",
+    "searchingCount": "Searching ranked ({{count}})",
     "justStarted": "Just started",
     "matchMinutes": "{{count}} min",
     "estimating": "Measuring…",
@@ -436,8 +446,6 @@
     "lessThanOneMs": "< 1 ms",
     "pingMs": "{{ms}} ms",
     "you": "(you)",
-    "searchingForRankedMatch": "Searching for ranked match",
-    "searching": "Searching",
     "elo": "{{elo}} Elo",
     "streakCount": "{{count}} streak",
     "unmuteToChallenge": "Unmute to challenge",
@@ -486,6 +494,8 @@
     "joinAnotherLobby": "Join another lobby",
     "rankedQueue": "Ranked Queue",
     "searching": "Searching...",
+    "searchingCount_one": "{{count}} player searching for a ranked match",
+    "searchingCount_other": "{{count}} players searching for a ranked match",
     "cannotQueueInMatch": "Cannot queue while in a match",
     "notifications": "Notifications",
     "profile": "Profile",
@@ -510,7 +520,6 @@
   },
   "codeMatch": {
     "title": "Play with code",
-    "accountSubtitle": "Invite a friend with a code, even if they have no account.",
     "guestSubtitle": "No account needed. These matches don't count towards Elo or history.",
     "name": "Name (optional)",
     "guest": "Guest",
@@ -518,10 +527,12 @@
     "create": "Create code",
     "createTitle": "Create a code",
     "joinTitle": "Join with a code",
-    "connection": "Connection",
-    "enterCode": "Have a code?",
+    "code": "Code",
+    "createHint": "Your friend doesn't need an account.",
+    "joinHint": "Enter the code your friend sent you.",
+    "timeLeft": "{{time}} left",
     "join": "Join match",
-    "shareCode": "Send this code to your opponent. It works once and lasts 10 minutes.",
+    "shareCode": "Send this code to your friend. It works once.",
     "copy": "Copy code",
     "copied": "Copied",
     "cancel": "Cancel",
@@ -546,7 +557,7 @@
       "relay-unavailable": "Matches can't start right now, because Cloudflare can't be used. Please try again later."
     },
     "direct": "Connect directly",
-    "directNotice": "Matches go through Cloudflare, so nobody sees your IP address. They only connect directly if you both turn this on, or if your opponent has no account. Then you see each other's IP address."
+    "directNotice": "Only happens if you both turn this on, or your friend has no account. You then see each other's IP address, which Cloudflare otherwise hides."
   },
   "nav": {
     "menu": "Main menu",
@@ -711,6 +722,7 @@
   "connection": {
     "wifi": "On Wi-Fi",
     "wired": "Wired connection",
+    "unknown": "Connection type unknown",
     "unstable": "Unstable",
     "loss": "Loses {{percent}}% of packets",
     "spikes": "Frequent lag spikes",

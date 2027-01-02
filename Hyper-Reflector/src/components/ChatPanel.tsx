@@ -184,7 +184,7 @@ export function ChatPanel({
         </Stack>
       </PanelBody>
       <PanelFooter>
-        {mute ? <MuteNotice mute={mute} /> : <ChatInput users={users} currentUserUid={currentUser?.uid} noCooldown={!!hostUid && hostUid === currentUser?.uid} onSend={onSend} />}
+        {mute ? <MuteNotice mute={mute} /> : <ChatInput users={users} currentUserUid={currentUser?.uid} noCooldown={!!moderation || (!!hostUid && hostUid === currentUser?.uid)} onSend={onSend} />}
       </PanelFooter>
     </Panel>
   )

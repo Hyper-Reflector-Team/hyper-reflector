@@ -4,7 +4,7 @@ import { Volume2, VolumeX } from 'lucide-react'
 import type { ModerationTools } from '../../moderation/types'
 import { useSettingsStore } from '../../state/store'
 import type { V2User } from '../../types'
-import { Avatar, Button, IconButton, Row, StatusDot, Text } from '../../ui'
+import { Avatar, Button, IconButton, Row, Text } from '../../ui'
 import { CountryFlag } from '../CountryFlag'
 import { ModBadge } from '../moderation/ModBadge'
 import { ModerateButton } from '../moderation/ModerateButton'
@@ -116,12 +116,6 @@ export function LobbyPlayer({
 
         <Details>
           <Row grow className="facts" title={user.userTitle?.title}>
-            {user.isRankQueued && (
-              <Row gap="xs" title={t('playerList.searchingForRankedMatch')}>
-                <StatusDot tone="warn" pulsing />
-                <Text size="xs" tone="warn">{t('playerList.searching')}</Text>
-              </Row>
-            )}
             <Rating elo={user.accountElo} />
             <div className="title"><UserTitle title={user.userTitle} /></div>
           </Row>

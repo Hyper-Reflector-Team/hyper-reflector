@@ -12,6 +12,8 @@ type LobbyPageProps = {
   lobbyName: string;
   messages: V2Message[];
   lobbyUsers: V2User[];
+  /** In the ranked queue, from any lobby. */
+  searchingPlayers: V2User[];
   currentUser: V2User | null;
   lobbyGame?: string;
   hostUid?: string;
@@ -40,6 +42,7 @@ export function LobbyPage({
   lobbyName,
   messages,
   lobbyUsers,
+  searchingPlayers,
   currentUser,
   lobbyGame,
   hostUid,
@@ -86,6 +89,7 @@ export function LobbyPage({
       />
       <PlayerList
         users={lobbyUsers}
+        searchingPlayers={searchingPlayers}
         currentUser={currentUser}
         lobbyGame={lobbyGame}
         hostUid={hostUid}

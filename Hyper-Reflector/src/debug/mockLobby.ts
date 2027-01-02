@@ -100,6 +100,8 @@ const MOCK_USERS = [MOCK_USER_1, MOCK_USER_2, ...DUMMY_USERS]
 /** The ones free to challenge us or chat. */
 export const MOCK_CHALLENGERS = DUMMY_USERS.filter((user) => !user.currentMatchId && !user.isAfk && !user.isRankQueued)
 
+export const MOCK_SEARCHING_COUNT = DUMMY_USERS.filter((user) => user.isRankQueued).length
+
 export const getMockUser = (uid: string): V2User | null => MOCK_USERS.find((user) => user.uid === uid) ?? null
 
 export function withMockUsers(users: V2User[], lobbyId: string): V2User[] {
