@@ -43,7 +43,6 @@ export function TournamentPage({ currentUser, liveUpdates }: TournamentPageProps
         liveUpdates && (
           <Tabs
             label={t("tournamentPage.title")}
-            size="sm"
             active={tab}
             onChange={setTab}
             items={[

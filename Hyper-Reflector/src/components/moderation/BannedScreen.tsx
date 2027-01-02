@@ -9,7 +9,7 @@ export function BannedScreen({ ban, onRetry, onSignOut }: BannedScreenProps) {
   const { t } = useTranslation()
   return (
     <Centered>
-      <Panel role="alert" style={{ width: 420, maxWidth: '100%' }}>
+      <Panel role="alert" style={{ width: 380, maxWidth: '100%' }}>
         <Stack gap="md" pad="lg">
           <Heading as="h1">{t(ban.isNetwork ? 'moderation.networkBlocked' : 'moderation.banned')}</Heading>
           <Text as="p">{untilText(t, ban.until)}</Text>

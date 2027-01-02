@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Bell, BellOff } from 'lucide-react'
 import type { V2Message, V2User } from '../../types'
-import { Badge, Button, Divider, IconButton, PanelHeader, Popover, Row, Stack, Text } from '../../ui'
+import { Badge, Button, Divider, EmptyText, IconButton, PanelHeader, Popover, Row, Stack, Text } from '../../ui'
 import { formatTime } from '../../utils/formatTime'
 import { OpponentConnection } from '../lobby/OpponentConnection'
 import { ChallengeReply } from './ChallengeReply'
@@ -109,12 +109,10 @@ export function NotificationsMenu({
           <Divider />
           <Stack scroll gap="none" style={{ maxHeight: 320 }}>
             {visible.length === 0 && (
-              <Text as="p" size="sm" tone="muted" style={{ padding: 20, textAlign: 'center' }}>
-                {t('notificationsPanel.noNotifications')}
-              </Text>
+              <EmptyText>{t('notificationsPanel.noNotifications')}</EmptyText>
             )}
             {visible.map((msg) => (
-              <Stack key={msg.id} pad="md" gap="xs">
+              <Stack key={msg.id} pad="lg" gap="xs">
                 <Row justify="space-between">
                   <Text bold truncate>{msg.userName ?? t('notificationsPanel.unknownUser')}</Text>
                   <Text size="xs" tone="muted">{formatTime(msg.timeStamp)}</Text>

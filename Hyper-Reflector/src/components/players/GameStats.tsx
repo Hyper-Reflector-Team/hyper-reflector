@@ -9,9 +9,8 @@ import { normalizeSuperChoices, type CharacterStats, type SuperArtStats } from "
 import { DEFAULT_GAME_ROM, getGameName } from "../../games";
 import type { V2User } from "../../types";
 import {
-  Donut, ErrorText, Grid, Heading, Legend, Page, Section, Spinner, Stack, StatCard, Text,
+  Donut, EmptyText, ErrorText, Grid, Legend, PageBody, Section, Spinner, Stack, StatCard, Text,
 } from "../../ui";
-import { PLAYERS_PAGE_WIDTH } from "./pageWidth";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -195,24 +194,25 @@ export function GameStats({ currentUser }: GameStatsProps) {
   ];
 
   return (
-    <Page width={PLAYERS_PAGE_WIDTH}>
-      <Heading>{t("playersPage.statsFor", { game: getGameName(DEFAULT_GAME_ROM) })}</Heading>
+    <PageBody>
       <ErrorText>{error}</ErrorText>
 
       {loading ? (
-        <Stack align="center" gap="none" style={{ padding: 64 }}>
-          <Spinner size={32} />
-          <Text tone="muted">{t("homePage.crunchingData")}</Text>
-        </Stack>
+        <>
+          <Spinner />
+          <EmptyText>{t("homePage.crunchingData")}</EmptyText>
+        </>
       ) : (
         <>
-          <Grid columns="1fr 1fr">
-            <StatCard
-              label={t("homePage.totalMatches")}
-              value={(globalStats?.globalNumberOfMatches || 0).toLocaleString()}
-            />
-            <StatCard label={t("homePage.mostPlayed")} value={mostPlayed || "—"} />
-          </Grid>
+          <Section title={t("playersPage.statsFor", { game: getGameName(DEFAULT_GAME_ROM) })}>
+            <Grid columns="1fr 1fr">
+              <StatCard
+                label={t("homePage.totalMatches")}
+                value={(globalStats?.globalNumberOfMatches || 0).toLocaleString()}
+              />
+              <StatCard label={t("homePage.mostPlayed")} value={mostPlayed || "—"} />
+            </Grid>
+          </Section>
 
           <Grid minWidth="420px">
             <Section title={t("homePage.playerWinSpread")}>
@@ -237,6 +237,6 @@ export function GameStats({ currentUser }: GameStatsProps) {
           </Section>
         </>
       )}
-    </Page>
+    </PageBody>
   );
 }

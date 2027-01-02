@@ -70,7 +70,7 @@ export function SignupPage({ onBack }: SignupPageProps) {
     form.name.trim() && !nameWarning && form.email.trim() && form.pass && form.repass && !loading
 
   return (
-    <FormCard title={t('signupPage.title')} subtitle={t('signupPage.subtitle')} width={400}>
+    <FormCard title={t('signupPage.title')} subtitle={t('signupPage.subtitle')}>
       <ErrorText>{error}</ErrorText>
       <Stack as="form" gap="md" onSubmit={handleSubmit}>
         <Field label={required('signupPage.displayName')} hint={t('signupPage.displayNameHint')} error={nameWarning}>

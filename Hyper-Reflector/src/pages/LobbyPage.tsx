@@ -2,10 +2,11 @@ import { useState } from "react";
 import { ChatPanel } from "../components/ChatPanel";
 import { PlayerList } from "../components/PlayerList";
 import { ModerationDialog } from "../components/moderation/ModerationDialog";
-import type { LiveMatches } from "../hooks/useMatchStreams";
 import { isStaff, type ModerationTools, type Mute, type Role } from "../moderation/types";
 import type { V2User, V2Message } from "../types";
 import { Grid } from "../ui";
+import type { MockTools } from "../components/lobby/MockMatchTools";
+import type { LobbyMatch } from "../utils/lobbyMatches";
 
 type LobbyPageProps = {
   lobbyName: string;
@@ -13,6 +14,7 @@ type LobbyPageProps = {
   lobbyUsers: V2User[];
   currentUser: V2User | null;
   lobbyGame?: string;
+  hostUid?: string;
   lobbyPassword?: string;
   onSendMessage: (text: string) => boolean;
   onViewProfile?: (uid: string) => void;
@@ -20,19 +22,15 @@ type LobbyPageProps = {
   onAcceptChallenge?: (messageId: string) => void;
   onDeclineChallenge?: (messageId: string) => void;
   challengeDisabled?: boolean;
+  challengedUids: ReadonlySet<string>;
   matchesOffReason?: string;
   measuringUids?: ReadonlySet<string>;
   unreachableUids?: ReadonlySet<string>;
   onMeasurePing?: (uid: string) => void;
-  liveMatches?: LiveMatches;
+  matches: LobbyMatch[];
   onWatchMatch?: (matchId: string, title: string) => void;
   onWatchMock?: () => void;
-  // Dev/test tool — see startMockSpectateMatch (../match). The "Spectate" button on an
-  // in-match pair only renders when this is provided; AppV2 only provides it in the debug
-  // lobby, where the mock opponents are always shown paired up (useWebSocket/injectMockUsers).
-  onSpectateMatch?: (matchId: string) => void;
-  onRecordMatch?: () => void;
-  onRelayMatch?: () => void;
+  mockTools?: MockTools;
   role: Role;
   mute: Mute | null;
   onDeleteMessage: (messageId: string) => void;
@@ -44,6 +42,7 @@ export function LobbyPage({
   lobbyUsers,
   currentUser,
   lobbyGame,
+  hostUid,
   lobbyPassword,
   onSendMessage,
   onViewProfile,
@@ -51,16 +50,15 @@ export function LobbyPage({
   onAcceptChallenge,
   onDeclineChallenge,
   challengeDisabled,
+  challengedUids,
   matchesOffReason,
   measuringUids,
   unreachableUids,
   onMeasurePing,
-  liveMatches,
+  matches,
   onWatchMatch,
   onWatchMock,
-  onSpectateMatch,
-  onRecordMatch,
-  onRelayMatch,
+  mockTools,
   role,
   mute,
   onDeleteMessage,
@@ -71,13 +69,14 @@ export function LobbyPage({
     : undefined;
 
   return (
-    <Grid columns="1fr 310px" style={{ gridTemplateRows: "minmax(0, 1fr)" }}>
+    <Grid columns="1fr 320px" style={{ gridTemplateRows: "minmax(0, 1fr)" }}>
       <ChatPanel
         lobbyName={lobbyName}
         messages={messages}
         currentUser={currentUser}
         users={lobbyUsers}
         lobbyGame={lobbyGame}
+        hostUid={hostUid}
         lobbyPassword={lobbyPassword}
         onSend={onSendMessage}
         onAcceptChallenge={onAcceptChallenge}
@@ -89,19 +88,19 @@ export function LobbyPage({
         users={lobbyUsers}
         currentUser={currentUser}
         lobbyGame={lobbyGame}
+        hostUid={hostUid}
         onViewProfile={onViewProfile}
         onChallenge={onChallenge}
         challengeDisabled={challengeDisabled}
+        challengedUids={challengedUids}
         matchesOffReason={matchesOffReason}
         measuringUids={measuringUids}
         unreachableUids={unreachableUids}
         onMeasurePing={onMeasurePing}
-        liveMatches={liveMatches}
+        matches={matches}
         onWatchMatch={onWatchMatch}
         onWatchMock={onWatchMock}
-        onSpectateMatch={onSpectateMatch}
-        onRecordMatch={onRecordMatch}
-        onRelayMatch={onRelayMatch}
+        mockTools={mockTools}
         moderation={moderation}
       />
       {moderation && moderated && <ModerationDialog {...moderated} onClose={() => setModerated(null)} />}

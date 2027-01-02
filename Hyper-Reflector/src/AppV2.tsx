@@ -11,6 +11,8 @@ import { ConnectionNotices } from "./components/shell/ConnectionNotices";
 import { useStreamWindowSync } from "./hooks/useStreamWindowSync";
 import { RankedMatchPopup } from "./components/shell/RankedMatchPopup";
 import { LobbySidebar } from "./components/lobby/LobbySidebar";
+import { MOCK_HOST_UID, isDebugLobbyId, withMockMatches } from "./debug/mockLobby";
+import { useMockTitles } from "./debug/useMockTitles";
 import { Centered, Row, StatusDot, Text, TiledBackground, UiProvider, type Tone } from "./ui";
 import { LobbyPage } from "./pages/LobbyPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -84,6 +86,7 @@ function AppV2Inner() {
     lobbyList,
     selfPings,
     measuringUids,
+    challengedUids,
     unreachableUids,
     measurePingNow,
     tournamentChangeSignals,
@@ -212,14 +215,9 @@ function AppV2Inner() {
     void sendChallenge(uid);
   };
 
-  const isDebugLobby = activeLobbyId.trim().toLowerCase() === 'debug';
-
-  // matchId isn't used yet — only the mock pairing is ever spectatable right now, and
-  // startMockSpectateTest already knows what to launch for it. Once real matches are
-  // spectatable this will need to branch on matchId instead of always going to the mock path.
-  const handleSpectateMatch = (_matchId: string) => {
-    void startMockSpectateTest();
-  };
+  const activeLobby = lobbyList.find((l) => l.name === activeLobbyId);
+  const isDebugLobby = isDebugLobbyId(activeLobbyId);
+  const shownUsers = useMockTitles(lobbyUsers, isDebugLobby, user?.uid);
 
   const handleAcceptChallenge = (messageId: string) => {
     void acceptChallenge(messageId);
@@ -354,28 +352,30 @@ function AppV2Inner() {
             <LobbyPage
               lobbyName={activeLobbyId}
               messages={messages}
-              lobbyUsers={lobbyUsers}
+              lobbyUsers={shownUsers}
               currentUser={effectiveUser}
-              lobbyGame={
-                lobbyList.find((l) => l.name === activeLobbyId)?.gameName
-              }
+              lobbyGame={activeLobby?.gameName}
+              hostUid={activeLobby?.ownerUid ?? (isDebugLobby ? MOCK_HOST_UID : undefined)}
               lobbyPassword={lobbyPasswords[activeLobbyId]}
               onSendMessage={sendMessage}
               onViewProfile={handleViewProfile}
               onChallenge={handleChallenge}
               challengeDisabled={isInMatch || isRankQueued}
+              challengedUids={challengedUids}
               matchesOffReason={matchesOffReason}
               onAcceptChallenge={handleAcceptChallenge}
               onDeclineChallenge={handleDeclineChallenge}
               measuringUids={measuringUids}
               unreachableUids={unreachableUids}
               onMeasurePing={measurePingNow}
-              liveMatches={streams.liveMatches}
+              matches={isDebugLobby ? withMockMatches(streams.matches, lobbyUsers) : streams.matches}
               onWatchMatch={isInMatch ? undefined : streams.watch.watch}
               onWatchMock={isDebugLobby && !isInMatch ? () => void watchMockMatch() : undefined}
-              onSpectateMatch={isDebugLobby ? handleSpectateMatch : undefined}
-              onRecordMatch={isDebugLobby ? () => void recordMockReplay() : undefined}
-              onRelayMatch={isDebugLobby && !isInMatch ? () => void playRelayedMockMatch() : undefined}
+              mockTools={isDebugLobby && !isInMatch ? {
+                onSpectate: () => void startMockSpectateTest(),
+                onRecord: () => void recordMockReplay(),
+                onRelay: () => void playRelayedMockMatch(),
+              } : undefined}
               role={role}
               mute={mute}
               onDeleteMessage={deleteMessage}

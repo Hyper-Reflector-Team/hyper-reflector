@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { measureMockPing } from '../debug/mockLobby'
 import { isMockUserId } from '../match'
 import { PingManager } from '../pings/PingManager'
 import { mergePings, type PingRecord } from '../pings/pingRecords'
@@ -21,12 +22,7 @@ type PingOptions = {
   activeLobbyId: string
 }
 
-async function pretendToMeasure() {
-  await new Promise((resolve) => setTimeout(resolve, 800 + Math.random() * 1800))
-  return Math.round(20 + Math.random() * 180)
-}
-
-const measure = ({ uid, pingRelay }: V2User) => (isMockUserId(uid) ? pretendToMeasure() : measureRelayPing(pingRelay!))
+const measure = ({ uid, pingRelay }: V2User) => (isMockUserId(uid) ? measureMockPing(uid) : measureRelayPing(pingRelay!))
 
 /** Pings to the players in our lobbies: the server's estimate first, then what we measured. */
 export function usePings({ send, isJoined, isInMatch, myUid, lobbies, activeLobbyId }: PingOptions) {

@@ -1,21 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSettingsStore } from '../state/store'
+import { readMatches, type LobbyMatch } from '../utils/lobbyMatches'
 import { useOwnMatchStream } from './useOwnMatchStream'
 import { useWatchStream } from './useWatchStream'
 
 /** Match id -> how many are watching. Only has matches that can be watched. */
 export type LiveMatches = Record<string, number>
 
-function readLiveMatches(matches: any[]): LiveMatches {
-  const streamed = matches.filter((match) => typeof match?.stream?.viewers === 'number')
-  return Object.fromEntries(streamed.map((match) => [match.id, match.stream.viewers]))
+function readLiveMatches(matches: LobbyMatch[]): LiveMatches {
+  return Object.fromEntries(matches.flatMap(({ id, viewers }) => (viewers === undefined ? [] : [[id, viewers]])))
 }
 
 /** Everything about watching matches live, for one connection to the server. */
 export function useMatchStreams(send: (payload: unknown) => boolean) {
   const streamMatches = useSettingsStore((s) => s.streamMatches)
   const allowOpponent = useSettingsStore((s) => s.allowOpponentStream)
-  const [liveMatches, setLiveMatches] = useState<LiveMatches>({})
+  const [matches, setMatches] = useState<LobbyMatch[]>([])
+  const liveMatches = useMemo(() => readLiveMatches(matches), [matches])
   const [isJoined, setIsJoined] = useState(false)
   const [serverReady, setServerReady] = useState(false)
   /** Title of a mock match to open as soon as it can be watched. */
@@ -61,7 +62,7 @@ export function useMatchStreams(send: (payload: unknown) => boolean) {
   const connectionLost = useCallback(() => {
     setIsJoined(false)
     setServerReady(false)
-    setLiveMatches({})
+    setMatches([])
     matchEnded()
     pause()
   }, [matchEnded, pause])
@@ -70,7 +71,7 @@ export function useMatchStreams(send: (payload: unknown) => boolean) {
     if (payload.type === 'match-list') {
       // The server sends the first one when the login is done. It ignores anything sent before that.
       setIsJoined(true)
-      if (Array.isArray(payload.matches)) setLiveMatches(readLiveMatches(payload.matches))
+      if (Array.isArray(payload.matches)) setMatches(readMatches(payload.matches))
       return true
     }
     if (!payload.type.startsWith('stream-')) return false
@@ -81,8 +82,8 @@ export function useMatchStreams(send: (payload: unknown) => boolean) {
   }, [handleOwn, handleWatch])
 
   return useMemo(
-    () => ({ serverReady, own, watch, liveMatches, matchStarted, mockMatchStarted, matchEnded, connectionLost, handleStreamMessage }),
-    [serverReady, own, watch, liveMatches, matchStarted, mockMatchStarted, matchEnded, connectionLost, handleStreamMessage]
+    () => ({ serverReady, own, watch, matches, liveMatches, matchStarted, mockMatchStarted, matchEnded, connectionLost, handleStreamMessage }),
+    [serverReady, own, watch, matches, liveMatches, matchStarted, mockMatchStarted, matchEnded, connectionLost, handleStreamMessage]
   )
 }
 

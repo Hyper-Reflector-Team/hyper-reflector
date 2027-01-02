@@ -16,7 +16,7 @@ export const STATUS: Record<Tournament['status'], { key: string; tone: Tone }> =
 }
 
 const Card = styled(ListButton)`
-  padding: ${({ theme }) => theme.space.md};
+  padding: ${({ theme }) => theme.space.md} ${({ theme }) => theme.space.lg};
   background: ${({ theme }) => theme.colors.panel};
   border: 1px solid ${({ theme }) => theme.colors.border};
   border-radius: ${({ theme }) => theme.radius.lg};

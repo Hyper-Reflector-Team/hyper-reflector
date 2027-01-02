@@ -1,26 +1,26 @@
 import { FORMAT_LABELS } from "../tournament/formats";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, RefreshCcw, Save, Trophy } from "lucide-react";
+import { Save, Trophy } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { useConnectionLabel } from "../../hooks/useConnectionLabel";
 import api from "../../external-api/requests";
 import { validateName } from "../../utils/validation";
 import { auth } from "../../utils/firebase";
 import type { V2User, TournamentHistoryEntry, UserTitleData } from "../../types";
-import { AdapterIcon, UnstableMark } from "../ConnectionMarks";
 import { CountryFlag } from "../CountryFlag";
-import { PlayerTag } from "../PlayerTag";
+import { PlayerName } from "../PlayerName";
 import { UserTitle } from "../UserTitle";
 import { MatchReplay, type ReplayFrame } from "../MatchReplay";
 import { MatchCard } from "../profile/MatchCard";
 import type { PlayerMatch, PlayerStats, ProfileData } from "../profile/types";
 import { useMatchDetails } from "../profile/useMatchDetails";
 import { SuperArtDonut, SuperArtLegend } from "../stats/SuperArtDonut";
-import { PLAYERS_PAGE_WIDTH } from "./pageWidth";
+import { LoadMoreButton, RefreshButton } from "../ListActions";
 import { ModBadge } from "../moderation/ModBadge";
 import { StaffControls } from "../moderation/StaffControls";
 import { readPositionReplayFile } from "../../utils/matchFiles";
 import {
-  Avatar, Badge, Button, ErrorText, Field, Grid, Heading, Input, ListButton, Page, Panel, Row, Section, Spinner,
+  Avatar, Badge, Button, ErrorText, Field, Grid, Heading, Input, ListButton, PageBody, Panel, Row, Section, Spinner,
   Stack, StatCard, Text,
 } from "../../ui";
 
@@ -34,7 +34,6 @@ type PlayerProfileProps = {
   /** The same player in a lobby, if they're online. */
   online?: V2User;
   /** Leave out when there is nothing to go back to. */
-  onBack?: () => void;
   onUserUpdated?: (updated: Partial<V2User>) => void;
   onNavigateToProfile?: (uid: string) => void;
 };
@@ -43,11 +42,11 @@ export function PlayerProfile({
   profileUid,
   currentUser,
   online,
-  onBack,
   onUserUpdated,
   onNavigateToProfile,
 }: PlayerProfileProps) {
   const { t } = useTranslation();
+  const connection = useConnectionLabel(online?.connectionQuality);
   const isSelf = !!currentUser && currentUser.uid === profileUid;
   const canEdit = isSelf;
 
@@ -423,22 +422,12 @@ export function PlayerProfile({
   );
 
   return (
-    <Page width={PLAYERS_PAGE_WIDTH}>
-      <Row justify="space-between">
-        {onBack ? (
-          <Button type="button" variant="ghost" onClick={onBack}>
-            <ArrowLeft size={14} /> {t("playerProfilePage.back")}
-          </Button>
-        ) : (
-          <Heading>{t("playersPage.myProfile")}</Heading>
-        )}
-        <Button type="button" onClick={() => void loadProfile()}>
-          <RefreshCcw size={13} /> {t("playerProfilePage.refresh")}
-        </Button>
-      </Row>
-
-      <Panel style={{ flexShrink: 0 }}>
-        <Stack gap="lg" pad="md">
+    <PageBody>
+      <Section
+        title={t("header.profile")}
+        accessory={<RefreshButton disabled={profileLoading} onClick={() => void loadProfile()} />}
+      >
+        <Stack gap="lg">
           {profileLoading ? (
             <Spinner />
           ) : profile ? (
@@ -451,12 +440,11 @@ export function PlayerProfile({
                 />
                 <Stack grow gap="xs" align="start">
                   <Row wrap>
-                    <Heading as="h1">{profile.userName}</Heading>
-                    <PlayerTag tag={profile.tag} size="sm" />
+                    <PlayerName name={profile.userName ?? ""} tag={profile.tag} extra={connection}>
+                      <Heading as="h3">{profile.userName}</Heading>
+                    </PlayerName>
                     <CountryFlag code={profile.countryCode} />
                     <ModBadge show={profile.isModerator} />
-                    <AdapterIcon quality={online?.connectionQuality} size={16} />
-                    <UnstableMark quality={online?.connectionQuality} size={14} />
                     {isSelf && <Text size="sm" tone="muted">{t("playerProfilePage.you")}</Text>}
                   </Row>
                   <UserTitle title={profile.userTitle} size="sm" />
@@ -502,7 +490,7 @@ export function PlayerProfile({
             <Text tone="muted">{t("playerProfilePage.profileUnavailable")}</Text>
           )}
         </Stack>
-      </Panel>
+      </Section>
 
       <Section
         title={t("playerProfilePage.characterUsage")}
@@ -557,7 +545,7 @@ export function PlayerProfile({
           </Stack>
         )}
         {matchesLoading ? (
-          <Spinner size={18} />
+          <Spinner />
         ) : matches.length === 0 ? (
           <Text size="sm" tone="muted">{t("playerProfilePage.noMatchesRecorded")}</Text>
         ) : (
@@ -585,7 +573,7 @@ export function PlayerProfile({
         onToggle={() => setTournamentHistoryOpen((open) => !open)}
       >
         {tournamentHistoryLoading && tournamentHistory.length === 0 ? (
-          <Spinner size={18} />
+          <Spinner />
         ) : tournamentHistory.length === 0 ? (
           <Text size="sm" tone="muted">{t("tournamentPage.noTournamentHistory")}</Text>
         ) : (
@@ -612,17 +600,9 @@ export function PlayerProfile({
           ))
         )}
         {tournamentHistoryCursor && (
-          <Button
-            type="button"
-            size="sm"
-            block
-            disabled={tournamentHistoryLoading}
-            onClick={() => void fetchTournamentHistory(false)}
-          >
-            {t("tournamentPage.loadMore")}
-          </Button>
+          <LoadMoreButton disabled={tournamentHistoryLoading} onClick={() => void fetchTournamentHistory(false)} />
         )}
       </Section>
-    </Page>
+    </PageBody>
   );
 }

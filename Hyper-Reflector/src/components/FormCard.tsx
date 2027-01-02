@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react'
-import { Centered, Panel, Stack, Text } from '../ui'
+import { Centered, Heading, Panel, Stack, Text } from '../ui'
 
-type FormCardProps = { title: string; subtitle: string; width?: number; children: ReactNode }
+type FormCardProps = { title: string; subtitle: string; children: ReactNode }
 
-export function FormCard({ title, subtitle, width = 340, children }: FormCardProps) {
+export function FormCard({ title, subtitle, children }: FormCardProps) {
   return (
     <Centered>
-      <Panel style={{ width, maxWidth: '100%', overflow: 'visible' }}>
-        <Stack pad="xl" gap="lg">
+      <Panel style={{ width: 380, maxWidth: '100%', overflow: 'visible' }}>
+        <Stack pad="lg" gap="lg">
           <div>
-            <Text as="h1" size="xl" bold>{title}</Text>
+            <Heading as="h1">{title}</Heading>
             <Text as="p" tone="muted">{subtitle}</Text>
           </div>
           {children}

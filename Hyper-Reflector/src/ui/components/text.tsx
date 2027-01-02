@@ -27,6 +27,8 @@ export const Heading = styled.h2`
   font-size: ${({ theme }) => theme.font.size.lg};
   font-weight: ${({ theme }) => theme.font.weight.bold};
   line-height: 1.25;
+
+  h1& { font-size: ${({ theme }) => theme.font.size.xl}; }
 `
 
 export const Badge = styled('span', ownProps('tone'))<{ tone?: Tone }>`

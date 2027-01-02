@@ -89,7 +89,7 @@ export function MatchCard({ match, expanded, loading, detail, onToggle, onOpenPr
 
   return (
     <Panel>
-      <Summary pad="sm" gap="xs" onClick={onToggle}>
+      <Summary pad="md" gap="xs" onClick={onToggle}>
         <Row justify="space-between">
           <Row>
             <Text size="sm" tone="muted">{date}</Text>
@@ -127,7 +127,7 @@ export function MatchCard({ match, expanded, loading, detail, onToggle, onOpenPr
       {match.replay && (
         <>
           <Divider />
-          <Stack pad="sm">
+          <Stack pad="md">
             <ReplayActions key={match.replay.id} replay={match.replay} />
           </Stack>
         </>
@@ -135,12 +135,12 @@ export function MatchCard({ match, expanded, loading, detail, onToggle, onOpenPr
       {expanded && (
         <>
           <Divider />
-          <Stack pad="sm">
+          <Stack pad="md">
             <Text size="sm" tone="muted">
               {t("playerProfilePage.session", { id: match.sessionId || t("playerProfilePage.sessionUnknown") })}
             </Text>
             {loading ? (
-              <Spinner size={18} />
+              <Spinner />
             ) : detail ? (
               <>
                 {Array.isArray(detail.matches) &&

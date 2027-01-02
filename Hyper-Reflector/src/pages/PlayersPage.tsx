@@ -2,12 +2,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ModerationOverview } from "../components/moderation/ModerationOverview";
 import { GameStats } from "../components/players/GameStats";
-import { PLAYERS_PAGE_WIDTH } from "../components/players/pageWidth";
 import { PlayerProfile } from "../components/players/PlayerProfile";
 import { Rankings } from "../components/players/Rankings";
 import { Replays } from "../components/players/Replays";
 import type { V2User } from "../types";
-import { Heading, Row, Stack, Tabs } from "../ui";
+import { PageFrame, PageHeader, Stack, Tabs } from "../ui";
 
 export type PlayersView = "rankings" | "replays" | "me" | "stats" | "moderation";
 
@@ -36,12 +35,8 @@ export function PlayersPage({
   const shownUid = profileUid ?? (view === "me" ? currentUser.uid : null);
 
   return (
-    <Stack>
-      <Row
-        justify="space-between"
-        style={{ width: "100%", maxWidth: PLAYERS_PAGE_WIDTH, margin: "0 auto", padding: "8px 12px 0", flexShrink: 0 }}
-      >
-        <Heading as="h1">{t("nav.players")}</Heading>
+    <PageFrame>
+      <PageHeader title={t("nav.players")} onBack={profileUid ? onBack : undefined} backLabel={t("playerProfilePage.back")}>
         <Tabs
           label={t("nav.players")}
           active={shown}
@@ -54,7 +49,7 @@ export function PlayersPage({
             ...(isStaff ? [{ id: "moderation" as const, label: t("moderation.title") }] : []),
           ]}
         />
-      </Row>
+      </PageHeader>
       <Stack grow>
         {/* Kept while a profile is open, so going back finds the same search, filters and place in the list. */}
         <div style={{ height: "100%", display: shown === "rankings" ? "block" : "none" }}>
@@ -71,12 +66,11 @@ export function PlayersPage({
             profileUid={shownUid}
             currentUser={currentUser}
             online={onlineUsers.find(({ uid }) => uid === shownUid)}
-            onBack={profileUid ? onBack : undefined}
             onUserUpdated={onUserUpdated}
             onNavigateToProfile={onOpenProfile}
           />
         )}
       </Stack>
-    </Stack>
+    </PageFrame>
   );
 }

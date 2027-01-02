@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { getModerationLog, getPunishedPlayers, liftPunishment } from '../../external-api/moderation'
 import { errorText, lengthText, untilText } from '../../moderation/text'
 import type { LogEntry, PunishedPlayer, Punishment, PunishmentKind } from '../../moderation/types'
-import { Button, ErrorText, Page, Row, Section, Spinner, Stack, Text } from '../../ui'
-import { PLAYERS_PAGE_WIDTH } from '../players/pageWidth'
+import { Button, ErrorText, PageBody, Row, Section, Spinner, Stack, Text } from '../../ui'
+import { LoadMoreButton, RefreshButton } from '../ListActions'
 
 const KINDS: PunishmentKind[] = ['ban', 'mute']
 
@@ -51,8 +51,6 @@ function LogLine({ entry }: { entry: LogEntry }) {
   )
 }
 
-const LIST_STYLE = { margin: 0, padding: 0, listStyle: 'none' }
-
 /** Who is muted or banned now, and who did what. */
 export function ModerationOverview({ onOpenProfile }: { onOpenProfile: (uid: string) => void }) {
   const { t } = useTranslation()
@@ -93,17 +91,17 @@ export function ModerationOverview({ onOpenProfile }: { onOpenProfile: (uid: str
   }, [run, load])
 
   return (
-    <Page width={PLAYERS_PAGE_WIDTH}>
+    <PageBody>
       <ErrorText>{error}</ErrorText>
       {!players && !error && <Spinner />}
       {players && (
         <>
           <Section
             title={t('moderation.current')}
-            accessory={<Button type="button" size="sm" disabled={busy} onClick={() => void run(load)}>{t('playerProfilePage.refresh')}</Button>}
+            accessory={<RefreshButton disabled={busy} onClick={() => void run(load)} />}
           >
             {players.length === 0 && <Text size="sm" tone="muted">{t('moderation.nobody')}</Text>}
-            <Stack as="ul" gap="md" style={LIST_STYLE}>
+            <Stack as="ul" gap="md">
               {players.flatMap((player) => KINDS.map((kind) => {
                 const punishment = player[kind]
                 return punishment && (
@@ -125,13 +123,13 @@ export function ModerationOverview({ onOpenProfile }: { onOpenProfile: (uid: str
           </Section>
           <Section title={t('moderation.logTitle')}>
             {entries.length === 0 && <Text size="sm" tone="muted">{t('moderation.logEmpty')}</Text>}
-            <Stack as="ul" gap="md" style={LIST_STYLE}>
+            <Stack as="ul" gap="md">
               {entries.map((entry) => <LogLine key={entry.id} entry={entry} />)}
             </Stack>
-            {nextCursor && <Button type="button" disabled={busy} onClick={() => void run(loadMore)}>{t('moderation.loadMore')}</Button>}
+            {nextCursor && <LoadMoreButton disabled={busy} onClick={() => void run(loadMore)} />}
           </Section>
         </>
       )}
-    </Page>
+    </PageBody>
   )
 }

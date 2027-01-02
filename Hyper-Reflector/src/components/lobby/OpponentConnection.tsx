@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { V2User } from '../../types'
 import { Row, Text } from '../../ui'
-import { AdapterIcon, UnstableMark } from '../ConnectionMarks'
 import { resolvePing } from './ping'
 import { PingBars } from './PingBars'
 
@@ -14,17 +13,13 @@ export function OpponentConnection({ opponent, viewer }: OpponentConnectionProps
   const result = resolvePing(opponent, viewer)
   if (result.ping === null && !opponent.connectionQuality) return null
   return (
-    <Row>
+    <Row gap="xs">
+      <PingBars {...result} quality={opponent.connectionQuality} />
       {result.ping !== null && (
-        <Row gap="xs">
-          <PingBars {...result} />
-          <Text size="sm" tone="muted">
-            {t(result.source === 'measured' ? 'playerList.pingMs' : 'connection.estimatedPing', { ms: Math.max(1, Math.round(result.ping)) })}
-          </Text>
-        </Row>
+        <Text size="sm" tone="muted">
+          {t(result.source === 'measured' ? 'playerList.pingMs' : 'connection.estimatedPing', { ms: Math.max(1, Math.round(result.ping)) })}
+        </Text>
       )}
-      <AdapterIcon quality={opponent.connectionQuality} />
-      <UnstableMark quality={opponent.connectionQuality} />
     </Row>
   )
 }

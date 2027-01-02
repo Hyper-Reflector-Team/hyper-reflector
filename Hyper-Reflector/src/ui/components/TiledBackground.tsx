@@ -1,17 +1,17 @@
 import type { ReactNode } from 'react'
 import { keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
-import tile from '../../assets/bgImage.svg'
+import tile from '../../assets/images/background_test.png'
 
-const TILE_WIDTH = 720
-const TILE_HEIGHT = 280
+const TILE_SIZE = 256
+// The picture is solid white, so this keeps it faint. Themes and players scale it further.
+const TILE_STRENGTH = 0.1
 
 // The travel has to be a whole number of tiles in each direction or the loop visibly jumps.
-const TRAVEL_X = TILE_WIDTH
-const TRAVEL_Y = TILE_HEIGHT * 2
+const TRAVEL = TILE_SIZE * 2
 
 const drift = keyframes`
-  to { transform: translate(-${TRAVEL_X}px, ${TRAVEL_Y}px); }
+  to { transform: translate(-${TRAVEL}px, ${TRAVEL}px); }
 `
 
 const Frame = styled.div`
@@ -25,9 +25,9 @@ const Frame = styled.div`
 const Tiles = styled.div`
   position: absolute;
   z-index: -1;
-  inset: -${TRAVEL_Y}px -${TRAVEL_X}px 0 0;
-  background: url('${tile}') 0 0 / ${TILE_WIDTH}px ${TILE_HEIGHT}px;
-  opacity: ${({ theme }) => theme.pattern.opacity};
+  inset: -${TRAVEL}px -${TRAVEL}px 0 0;
+  background: url('${tile}') 0 0 / ${TILE_SIZE}px ${TILE_SIZE}px;
+  opacity: ${({ theme }) => theme.pattern.opacity * TILE_STRENGTH};
   filter: ${({ theme }) => theme.pattern.filter};
   mix-blend-mode: ${({ theme }) => theme.pattern.blend};
   pointer-events: none;

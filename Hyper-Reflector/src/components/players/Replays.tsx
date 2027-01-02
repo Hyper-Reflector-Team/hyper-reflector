@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { RefreshCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button, ErrorText, Input, Page, Section, Spinner, Stack, Text } from "../../ui";
+import { ErrorText, Input, PageBody, Section, Spinner, Stack, Text } from "../../ui";
+import { LoadMoreButton, RefreshButton } from "../ListActions";
 import { MatchCard } from "../profile/MatchCard";
 import { useMatchDetails } from "../profile/useMatchDetails";
-import { PLAYERS_PAGE_WIDTH } from "./pageWidth";
 import { useReplays } from "./useReplays";
 
 export function Replays({ onOpenProfile }: { onOpenProfile: (uid: string) => void }) {
@@ -14,7 +13,7 @@ export function Replays({ onOpenProfile }: { onOpenProfile: (uid: string) => voi
   const { expandedId, fetchingId, details, toggle } = useMatchDetails();
 
   return (
-    <Page width={PLAYERS_PAGE_WIDTH}>
+    <PageBody>
       <Input
         type="search"
         aria-label={t("profilesPage.searchPlaceholder")}
@@ -25,15 +24,13 @@ export function Replays({ onOpenProfile }: { onOpenProfile: (uid: string) => voi
       <Section
         title={t("replays.recent")}
         accessory={
-          <Button type="button" size="sm" variant="ghost" disabled={loading} onClick={() => void refresh()}>
-            <RefreshCcw size={12} /> {t("profilesPage.refresh")}
-          </Button>
+          <RefreshButton disabled={loading} onClick={() => void refresh()} />
         }
       >
         <Text as="p" size="sm" tone="muted">{t("replays.keptFor")}</Text>
         {failed && <ErrorText>{t("replays.loadFailed")}</ErrorText>}
         {matches.length === 0 && !failed && (loading ? (
-          <Spinner size={18} />
+          <Spinner />
         ) : (
           <Text as="p" size="sm" tone="muted">
             {term ? t("replays.noneFound", { term }) : t("replays.none")}
@@ -56,11 +53,9 @@ export function Replays({ onOpenProfile }: { onOpenProfile: (uid: string) => voi
           })}
         </Stack>
         {cursor && (
-          <Button type="button" size="sm" block disabled={loading} onClick={() => void loadMore()}>
-            {t("profilesPage.loadMore")}
-          </Button>
+          <LoadMoreButton disabled={loading} onClick={() => void loadMore()} />
         )}
       </Section>
-    </Page>
+    </PageBody>
   );
 }

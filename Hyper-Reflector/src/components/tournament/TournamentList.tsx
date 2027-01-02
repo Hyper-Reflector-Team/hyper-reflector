@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import type { TournamentSource } from '../../tournaments/tournamentSource'
 import type { Tournament } from '../../types'
-import { Button, ErrorText, Heading, Page, Row, Spinner, Stack, Text } from '../../ui'
+import { Button, EmptyText, ErrorText, Page, Row, Spinner, Stack, Text } from '../../ui'
+import { LoadMoreButton } from '../ListActions'
 import { TournamentCard } from './TournamentCard'
 import { TournamentDialog } from './TournamentDialog'
 
@@ -46,22 +47,22 @@ export function TournamentList({ source, tabs, onSelect, onNeedSignIn }: Tournam
   }, [source])
 
   return (
-    <Page width={820}>
-      <Row justify="space-between" wrap>
-        <Heading as="h1">{t('tournamentPage.title')}</Heading>
-        <Button type="button" variant="primary" onClick={() => (onNeedSignIn ? onNeedSignIn() : setCreateOpen(true))}>
-          <Plus size={14} /> {t('tournamentPage.createTournament')}
-        </Button>
-      </Row>
-
-      {tabs}
+    <Page
+      title={t('tournamentPage.title')}
+      actions={
+        <Row gap="lg">
+          {tabs}
+          <Button type="button" variant="primary" onClick={() => (onNeedSignIn ? onNeedSignIn() : setCreateOpen(true))}>
+            <Plus size={14} /> {t('tournamentPage.createTournament')}
+          </Button>
+        </Row>
+      }
+    >
       {source.isLocal && <Text as="p" size="sm" tone="muted">{t('tournamentPage.localHint')}</Text>}
       <ErrorText>{error}</ErrorText>
       {loading && tournaments.length === 0 && <Spinner />}
       {!loading && !error && tournaments.length === 0 && (
-        <Text as="p" tone="muted" style={{ padding: 32, textAlign: 'center' }}>
-          {t('tournamentPage.noTournamentsYet')}
-        </Text>
+        <EmptyText>{t('tournamentPage.noTournamentsYet')}</EmptyText>
       )}
 
       <Stack>
@@ -71,10 +72,7 @@ export function TournamentList({ source, tabs, onSelect, onNeedSignIn }: Tournam
       </Stack>
 
       {cursor && (
-        <Button type="button" block disabled={loading} onClick={() => void load(cursor)}>
-          {loading && <Spinner size={14} inline />}
-          {t('tournamentPage.loadMore')}
-        </Button>
+        <LoadMoreButton disabled={loading} onClick={() => void load(cursor)} />
       )}
 
       {createOpen && (

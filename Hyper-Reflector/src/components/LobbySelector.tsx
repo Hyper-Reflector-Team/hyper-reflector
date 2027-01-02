@@ -6,7 +6,7 @@ import type { V2Lobby } from '../types'
 import { DEFAULT_GAME_ROM, getGameName } from '../games'
 import { GameSelect } from './GameSelect'
 import { validateName } from '../utils/validation'
-import { Badge, Button, ErrorText, Input, Modal, Row, Stack, Text, ownProps } from '../ui'
+import { Badge, Button, EmptyText, ErrorText, Input, Modal, Row, Stack, Text, ownProps } from '../ui'
 
 const LobbyCard = styled('div', ownProps('selected'))<{ selected: boolean }>`
   display: flex;
@@ -127,7 +127,7 @@ export function LobbySelector({
     >
       <Stack gap="xs">
         {lobbies.length === 0 && (
-          <Text as="p" tone="muted" style={{ padding: 32, textAlign: 'center' }}>{t('lobbySelector.noLobbiesYet')}</Text>
+          <EmptyText>{t('lobbySelector.noLobbiesYet')}</EmptyText>
         )}
         {lobbies.map(lobby => {
           const isSubscribed = subscribedLobbyIds.includes(lobby.name)

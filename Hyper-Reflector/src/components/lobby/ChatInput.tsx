@@ -1,18 +1,34 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import styled from '@emotion/styled'
 import { Send } from 'lucide-react'
+import { useChatCooldown } from '../../hooks/useChatCooldown'
 import type { V2User } from '../../types'
+import { readStickerCode } from '../../utils/stickerCode'
+import { StickerPicker } from './StickerPicker'
 import { Button, Input, ListButton, Popover, Row, Stack, Text } from '../../ui'
 
 const MAX_LENGTH = 120
 
-type ChatInputProps = { users: V2User[]; currentUserUid?: string; onSend: (text: string) => boolean }
+const SendButton = styled(Button)`
+  width: 39px;
+  padding: 0;
+`
 
-export function ChatInput({ users, currentUserUid, onSend }: ChatInputProps) {
+type ChatInputProps = {
+  users: V2User[]
+  currentUserUid?: string
+  /** The lobby's owner doesn't have to wait between messages. */
+  noCooldown?: boolean
+  onSend: (text: string) => boolean
+}
+
+export function ChatInput({ users, currentUserUid, noCooldown = false, onSend }: ChatInputProps) {
   const { t } = useTranslation()
   const [text, setText] = useState('')
   const [mentionQuery, setMentionQuery] = useState<string | null>(null)
   const [mentionIndex, setMentionIndex] = useState(0)
+  const cooldown = useChatCooldown(noCooldown)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const suggestions =
@@ -38,9 +54,16 @@ export function ChatInput({ users, currentUserUid, onSend }: ChatInputProps) {
     setTimeout(() => inputRef.current?.focus(), 0)
   }
 
+  const sendNow = (message: string) => {
+    if (!onSend(message)) return false
+    cooldown.start(message)
+    return true
+  }
+
   const send = () => {
     const message = text.trim()
-    if (message && onSend(message)) {
+    const wait = readStickerCode(message) ? cooldown.stickerWait : cooldown.messageWait
+    if (message && !wait && sendNow(message)) {
       setText('')
       setMentionQuery(null)
     }
@@ -102,9 +125,17 @@ export function ChatInput({ users, currentUserUid, onSend }: ChatInputProps) {
           onKeyDown={handleKeyDown}
           onBlur={() => setTimeout(() => setMentionQuery(null), 150)}
         />
-        <Button type="button" variant="primary" aria-label={t('chatPanel.send')} disabled={!text.trim()} onClick={send}>
-          <Send size={15} />
-        </Button>
+        <StickerPicker wait={cooldown.stickerWait} onSend={sendNow} />
+        <SendButton
+          type="button"
+          variant="primary"
+          aria-label={t('chatPanel.send')}
+          title={cooldown.messageWait ? t('chatPanel.wait', { count: cooldown.messageWait }) : undefined}
+          disabled={!text.trim() || cooldown.messageWait > 0}
+          onClick={send}
+        >
+          {cooldown.messageWait || <Send size={15} />}
+        </SendButton>
       </Row>
       {text.length > MAX_LENGTH * 0.8 && (
         <Text size="xs" tone={text.length >= MAX_LENGTH ? 'bad' : 'muted'} style={{ textAlign: 'right' }}>

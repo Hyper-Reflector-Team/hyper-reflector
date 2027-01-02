@@ -31,7 +31,7 @@ export function CountryFlag({ code, className = '' }: CountryFlagProps) {
       className={`fi fi-${lower} ${className}`}
       title={name}
       aria-label={name}
-      style={{ fontSize: '1em', lineHeight: 1 }}
+      style={{ flexShrink: 0, fontSize: '1em', lineHeight: 1 }}
     />
   )
 }

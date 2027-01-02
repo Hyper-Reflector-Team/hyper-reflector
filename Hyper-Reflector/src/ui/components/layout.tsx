@@ -55,7 +55,7 @@ export const Grid = styled('div', layout)<GridProps>`
   display: grid;
   grid-template-columns: ${({ columns, minWidth = '220px' }) =>
     columns ?? `repeat(auto-fill, minmax(min(100%, ${minWidth}), 1fr))`};
-  gap: ${({ theme, gap = 'sm' }) => theme.space[gap]};
+  gap: ${({ theme, gap = 'md' }) => theme.space[gap]};
   padding: ${({ theme, pad = 'none' }) => theme.space[pad]};
   flex: ${({ grow }) => (grow ? '1 1 0' : '0 1 auto')};
   min-width: 0;

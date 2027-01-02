@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { UserTitleData } from "../types";
 import { Avatar, Button, Row, Text } from "../ui";
 import { CountryFlag } from "./CountryFlag";
-import { PlayerTag } from "./PlayerTag";
+import { PlayerName } from "./PlayerName";
 import { UserTitle } from "./UserTitle";
 
 export type PlayerSummary = {
@@ -27,6 +27,7 @@ type PlayerCardProps = {
 export function PlayerCard({ user, rank, statLine, onView }: PlayerCardProps) {
   const { t } = useTranslation();
   const { uid } = user;
+  const name = user.userName || t("profilesPage.unknownPlayer");
 
   return (
     <Row as="li" gap="md">
@@ -36,8 +37,9 @@ export function PlayerCard({ user, rank, statLine, onView }: PlayerCardProps) {
       <Avatar name={user.userName || t("profilesPage.unknownFallback")} src={user.userProfilePic} />
       <div style={{ flex: 1, minWidth: 0 }}>
         <Row wrap gap="sm">
-          <Text truncate bold>{user.userName || t("profilesPage.unknownPlayer")}</Text>
-          <PlayerTag tag={user.tag} />
+          <PlayerName name={name} tag={user.tag}>
+            <Text truncate bold>{name}</Text>
+          </PlayerName>
           <CountryFlag code={user.countryCode} />
           <UserTitle title={user.userTitle} />
         </Row>

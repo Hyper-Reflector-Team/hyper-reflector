@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { RankQueuePendingData } from '../../hooks/useWebSocket'
-import { Button, Grid, Modal, Row, Stack, Text } from '../../ui'
-import { AdapterIcon, UnstableMark } from '../ConnectionMarks'
+import { Button, Grid, Modal, Stack, Text } from '../../ui'
+import { useConnectionLabel } from '../../hooks/useConnectionLabel'
 import { CountryFlag } from '../CountryFlag'
+import { PlayerName } from '../PlayerName'
+import { Rating } from '../Rating'
 
 const secondsUntil = (time: number) => Math.max(0, Math.ceil((time - Date.now()) / 1000))
 
@@ -12,15 +14,14 @@ function pingText(ping: number | null) {
 }
 
 function Side({ player }: { player: RankQueuePendingData['playerA'] }) {
+  const connection = useConnectionLabel(player.connectionQuality)
   return (
     <Stack align="center" gap="xs">
       <CountryFlag code={player.countryCode} className="h-5" />
-      <Text bold size="lg" truncate title={player.userName} style={{ maxWidth: '100%' }}>{player.userName}</Text>
-      <Text size="sm" tone="muted">{player.accountElo} ELO</Text>
-      <Row style={{ minHeight: 18 }}>
-        <AdapterIcon quality={player.connectionQuality} />
-        <UnstableMark quality={player.connectionQuality} />
-      </Row>
+      <PlayerName name={player.userName} extra={connection}>
+        <Text bold size="lg" truncate>{player.userName}</Text>
+      </PlayerName>
+      <Rating elo={player.accountElo} size={32} />
     </Stack>
   )
 }

@@ -240,7 +240,7 @@ export function BracketView(props: BracketViewProps) {
       <Stack gap="xl">
         {champions.length > 0 && (
           <Panel>
-            <Row pad="md" wrap>
+            <Row pad="lg" wrap>
               <Text tone="muted">{t(champions.length > 1 ? 'tournamentPage.sharedFirst' : 'tournamentPage.champion')}</Text>
               <Text size="lg" bold tone="accent">{champions.join(', ')}</Text>
             </Row>

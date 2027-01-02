@@ -6,7 +6,7 @@ import { canChangeFormat, type TournamentAction } from '../../tournaments/tourna
 import type { TournamentSource } from '../../tournaments/tournamentSource'
 import { detectBrowserTimezone, formatInZone, formatViewerLocal } from '../../utils/timezone'
 import {
-  Badge, Button, Centered, ErrorText, Heading, IconButton, Input, Page, Panel, Row, Section, Spinner, Stack, Text,
+  Badge, Button, Centered, ErrorText, IconButton, Input, Page, Panel, Row, Section, Spinner, Stack, Text,
 } from '../../ui'
 import { AddPlayerBox } from './AddPlayerBox'
 import { BracketView } from './BracketView'
@@ -104,6 +104,8 @@ export function TournamentDetail({
   const sortedBy = (value: (r: (typeof registrations)[number]) => number) =>
     [...registrations].sort((a, b) => value(a) - value(b))
 
+  const shownProblem = problem ?? error ?? (failed ? t('tournamentPage.refreshFailed') : null)
+
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(source.getWebUrl!(tournamentId))
@@ -115,10 +117,29 @@ export function TournamentDetail({
   }
 
   return (
-    <Page width={940}>
-      <Row justify="space-between" wrap>
-        {backButton}
-        <Row wrap>
+    <Page
+      title={tournament.name}
+      onBack={onBack}
+      backLabel={t('tournamentPage.backToTournaments')}
+      titleExtra={
+        <>
+          <Badge tone={STATUS[status].tone}>{t(STATUS[status].key)}</Badge>
+          {isOrganizer && (
+            <IconButton
+              type="button"
+              size="sm"
+              variant="ghost"
+              title={t('tournamentPage.editTournament')}
+              aria-label={t('tournamentPage.editTournament')}
+              onClick={() => setEditOpen(true)}
+            >
+              <Pencil size={13} />
+            </IconButton>
+          )}
+        </>
+      }
+      actions={
+        <>
           {saving && !source.isLocal && <Text role="status" size="sm" tone="muted">{t('tournamentPage.saving')}</Text>}
           {source.getWebUrl && (
             <Button type="button" onClick={() => void copyLink()}>
@@ -140,46 +161,34 @@ export function TournamentDetail({
               <RefreshCcw size={13} /> {t('playerProfilePage.refresh')}
             </Button>
           )}
-        </Row>
-      </Row>
-
-      <Stack gap="xs">
-        <Row wrap>
-          <Heading as="h1">{tournament.name}</Heading>
-          <Badge tone={STATUS[status].tone}>{t(STATUS[status].key)}</Badge>
-          {isOrganizer && (
-            <IconButton
-              type="button"
-              size="sm"
-              variant="ghost"
-              title={t('tournamentPage.editTournament')}
-              aria-label={t('tournamentPage.editTournament')}
-              onClick={() => setEditOpen(true)}
-            >
-              <Pencil size={13} />
-            </IconButton>
-          )}
-        </Row>
-        <Text as="p" size="sm" tone="muted">
-          {t(FORMAT_LABELS[tournament.format])} · {getGameName(tournament.gameName)}
-        </Text>
-        {tournament.description && <Text as="p" tone="muted">{tournament.description}</Text>}
-        {tournament.startDate && (
+        </>
+      }
+    >
+      <Panel>
+        <Stack gap="xs" pad="lg">
           <Text as="p" size="sm" tone="muted">
-            {t('tournamentPage.startsOn', { date: formatViewerLocal(tournament.startDate) })}
-            {tournament.timezone && tournament.timezone !== detectBrowserTimezone() &&
-              ` (${t('tournamentPage.organizerTime', { time: formatInZone(tournament.startDate, tournament.timezone) })})`}
+            {t(FORMAT_LABELS[tournament.format])} · {getGameName(tournament.gameName)}
           </Text>
-        )}
-      </Stack>
+          {tournament.description && <Text as="p" tone="muted">{tournament.description}</Text>}
+          {tournament.startDate && (
+            <Text as="p" size="sm" tone="muted">
+              {t('tournamentPage.startsOn', { date: formatViewerLocal(tournament.startDate) })}
+              {tournament.timezone && tournament.timezone !== detectBrowserTimezone() &&
+                ` (${t('tournamentPage.organizerTime', { time: formatInZone(tournament.startDate, tournament.timezone) })})`}
+            </Text>
+          )}
+        </Stack>
+      </Panel>
 
-      <div style={{ position: 'sticky', top: 0, zIndex: 5 }}>
-        <ErrorText>{problem ?? error ?? (failed ? t('tournamentPage.refreshFailed') : null)}</ErrorText>
-      </div>
+      {shownProblem && (
+        <div style={{ position: 'sticky', top: 0, zIndex: 5 }}>
+          <ErrorText>{shownProblem}</ErrorText>
+        </div>
+      )}
 
       {!source.isLocal && isOpen && (currentUid || onNeedSignIn) && (
         <Panel>
-          <Row pad="md" justify="space-between">
+          <Row pad="lg" justify="space-between">
             <Text tone="muted">
               {isRegistered
                 ? t('tournamentPage.youAreRegistered')

@@ -1,7 +1,7 @@
 import { keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
 import { ownProps } from '../theme/ownProps'
-import { Row } from './layout'
+import { Row, Stack } from './layout'
 import { Panel } from './Panel'
 import { Text, type Tone } from './text'
 
@@ -42,20 +42,41 @@ export const StatusDot = styled('span', ownProps('tone', 'pulsing'))<{ tone: Ton
   animation: ${({ pulsing }) => (pulsing ? pulse : 'none')} 1.5s ease-in-out infinite;
 `
 
+/** Shown where a list would be when there is nothing in it. */
+export function EmptyText({ children }: { children: React.ReactNode }) {
+  return (
+    <Stack align="center" pad="xl">
+      <Text tone="muted" style={{ textAlign: 'center' }}>{children}</Text>
+    </Stack>
+  )
+}
+
+const Bar = styled(Panel)`
+  flex-shrink: 0;
+  padding: ${({ theme }) => theme.space.xs} ${({ theme }) => theme.space.lg};
+`
+
+/** A thin bar across the whole page. */
+export function StatusBar({ action, children }: { action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <Bar role="status">
+      <Row justify="space-between" style={{ minHeight: 26 }}>
+        <Row>{children}</Row>
+        {action}
+      </Row>
+    </Bar>
+  )
+}
+
 type NoticeProps = { tone: Tone; action?: React.ReactNode; children: React.ReactNode }
 
 /** A bar for something that affects the whole page. */
 export function Notice({ tone, action, children }: NoticeProps) {
   return (
-    <Panel role="status" style={{ flexShrink: 0, padding: '6px 12px' }}>
-      <Row justify="space-between">
-        <Row style={{ minWidth: 0 }}>
-          <StatusDot tone={tone} />
-          <Text size="sm">{children}</Text>
-        </Row>
-        {action}
-      </Row>
-    </Panel>
+    <StatusBar action={action}>
+      <StatusDot tone={tone} />
+      <Text size="sm">{children}</Text>
+    </StatusBar>
   )
 }
 

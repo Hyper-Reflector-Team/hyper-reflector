@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { RefreshCcw } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Button, ErrorText, Input, Page, Row, Section, Spinner, Stack, Tabs, Text } from "../../ui";
+import { Button, ErrorText, Input, PageBody, Row, Section, Spinner, Stack, Tabs, Text } from "../../ui";
 import { CountryPicker } from "../CountryPicker";
+import { LoadMoreButton, RefreshButton } from "../ListActions";
 import { PlayerCard } from "../PlayerCard";
-import { PLAYERS_PAGE_WIDTH } from "./pageWidth";
 import { useLeaderboard, type LeaderboardEntry, type SortBy } from "./useLeaderboard";
 import { usePlayerSearch } from "./usePlayerSearch";
 
@@ -29,7 +28,7 @@ export function Rankings({ ownCountry, onOpenProfile }: RankingsProps) {
       : t("profilesPage.winsStatLine", { wins: stats?.totalWins ?? 0, games: stats?.totalGames ?? 0 });
 
   return (
-    <Page width={PLAYERS_PAGE_WIDTH}>
+    <PageBody>
       <Input
         type="search"
         aria-label={t("profilesPage.searchPlaceholder")}
@@ -64,18 +63,14 @@ export function Rankings({ ownCountry, onOpenProfile }: RankingsProps) {
             ))}
           </Stack>
           {search.cursor && (
-            <Button type="button" size="sm" block disabled={search.loadingMore} onClick={() => void search.loadMore()}>
-              {t("profilesPage.loadMore")}
-            </Button>
+            <LoadMoreButton disabled={search.loadingMore} onClick={() => void search.loadMore()} />
           )}
         </Section>
       ) : (
         <Section
           title={t("playersPage.leaderboard")}
           accessory={
-            <Button type="button" size="sm" variant="ghost" disabled={loading} onClick={() => void refresh()}>
-              <RefreshCcw size={12} /> {t("profilesPage.refresh")}
-            </Button>
+            <RefreshButton disabled={loading} onClick={() => void refresh()} />
           }
         >
           <Row wrap justify="space-between">
@@ -107,7 +102,7 @@ export function Rankings({ ownCountry, onOpenProfile }: RankingsProps) {
             </Row>
           </Row>
           {board.entries.length === 0 &&
-            (loading ? <Spinner size={18} /> : <Text as="p" size="sm" tone="muted">{t("profilesPage.noPlayersYet")}</Text>)}
+            (loading ? <Spinner /> : <Text as="p" size="sm" tone="muted">{t("profilesPage.noPlayersYet")}</Text>)}
           <Stack as="ol" aria-busy={loading} style={{ opacity: loading ? 0.6 : 1 }}>
             {board.entries.map((entry, i) => (
               <PlayerCard
@@ -126,6 +121,6 @@ export function Rankings({ ownCountry, onOpenProfile }: RankingsProps) {
           )}
         </Section>
       )}
-    </Page>
+    </PageBody>
   );
 }

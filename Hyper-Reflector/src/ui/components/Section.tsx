@@ -18,7 +18,7 @@ const Header = styled.header`
   flex-wrap: wrap;
   gap: ${({ theme }) => theme.space.sm};
   min-height: 42px;
-  padding: ${({ theme }) => theme.space.xs} ${({ theme }) => theme.space.md};
+  padding: ${({ theme }) => theme.space.xs} ${({ theme }) => theme.space.lg};
 `
 
 const Title = styled.h2`
@@ -45,7 +45,7 @@ const Title = styled.h2`
 `
 
 const Body = styled(Stack)`
-  padding: ${({ theme }) => theme.space.xs} ${({ theme }) => theme.space.md} ${({ theme }) => theme.space.md};
+  padding: ${({ theme }) => theme.space.xs} ${({ theme }) => theme.space.lg} ${({ theme }) => theme.space.lg};
 `
 
 type SectionProps = {

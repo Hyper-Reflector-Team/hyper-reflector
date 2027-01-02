@@ -5,7 +5,7 @@ type AppLayoutProps = { menu: ReactNode; notice?: ReactNode; sidebar?: ReactNode
 
 export function AppLayout({ menu, notice, sidebar, children }: AppLayoutProps) {
   return (
-    <Stack pad="sm" style={{ height: '100%' }}>
+    <Stack pad="md" gap="md" style={{ height: '100%' }}>
       {menu}
       {notice}
       <Grid as="main" columns={sidebar ? '190px 1fr' : '1fr'} grow style={{ gridTemplateRows: 'minmax(0, 1fr)' }}>

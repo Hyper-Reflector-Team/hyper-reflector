@@ -19,11 +19,13 @@ import { onMatchEnd, parseMatchStart } from '../match/matchStart'
 import { useCodeMatch } from './useCodeMatch'
 import { useMatchStreams } from './useMatchStreams'
 import { useMatchRelay } from './useMatchRelay'
+import { useSentChallenges } from './useSentChallenges'
 import { usePings } from './usePings'
 import { useConnectionProblem } from './useConnectionProblem'
 import { useRelayTest } from './useRelayTest'
 import { useRights } from './useRights'
 import { DEFAULT_GAME_ROM } from '../games'
+import { answerMockChallenge, MOCK_CHALLENGERS, MOCK_USER_1, MOCK_USER_2, getMockUser, isDebugLobbyId, startingMessages, withMockUsers } from '../debug/mockLobby'
 import { createMatchReport, currentMatchReport, recordGame, type MatchReport } from '../match/matchReport'
 import { parseConnectionQuality, type ConnectionQuality } from '../pings/connectionQuality'
 import i18n from '../i18n'
@@ -48,78 +50,7 @@ const MAX_SUBSCRIPTIONS = 5
 const STORAGE_KEY = 'v2_subscribed_lobbies'
 const PASSWORDS_STORAGE_KEY = 'v2_lobby_passwords'
 
-// ── Mock users for the debug/bot lobby ────────────────────────────────────────
-
-const MOCK_USER_1: V2User = {
-  uid: 'mock-opponent',
-  userName: 'Mock Opponent',
-  accountElo: 1625,
-  countryCode: 'US',
-  userTitle: { bgColor: '#1f1f24', border: '#37373f', color: '#f2f2f7', title: 'Training Partner' },
-  lastKnownPings: [{ id: 'mock-opponent-2', ping: 92 }],
-  connectionQuality: { adapter: 'wired', issue: null, lossPercent: 0, jitterMs: 1 },
-  knownAliases: ['TrainingBot', 'MockOpponent'],
-  userProfilePic: '',
-  gravEmail: '',
-  userEmail: 'mock@hyper-reflector.test',
-  isRankQueued: false,
-  winStreak: 99,
-  longestWinStreak: 99,
-}
-
-const MOCK_USER_2: V2User = {
-  uid: 'mock-opponent-2',
-  userName: 'Mock Challenger',
-  accountElo: 1580,
-  countryCode: 'JP',
-  userTitle: { bgColor: '#1f1f24', border: '#37373f', color: '#f2f2f7', title: 'Training Rival' },
-  lastKnownPings: [{ id: 'mock-opponent', ping: 92 }],
-  connectionQuality: { adapter: 'wifi', issue: 'loss', lossPercent: 3, jitterMs: 14 },
-  knownAliases: ['PracticeBot', 'MockChallenger'],
-  userProfilePic: '',
-  gravEmail: '',
-  userEmail: 'mock2@hyper-reflector.test',
-  isRankQueued: false,
-}
-
 type MockLaunch = { opponent: V2User; gameName: string | null; playerSlot: 0 | 1; playerName?: string; mustRecord?: boolean; watchOnly?: boolean; relayed?: boolean }
-
-function getMockUser(uid: string): V2User | null {
-  if (uid === MOCK_USER_1.uid) return MOCK_USER_1
-  if (uid === MOCK_USER_2.uid) return MOCK_USER_2
-  return null
-}
-
-// Shown as a permanent "in match" pair in the debug lobby's PlayerList so there's always
-// something to click Spectate on. Purely a display fixture — it doesn't correspond to any
-// actually-running processes until Spectate is clicked (see AppV2's handleSpectateMockPair,
-// which calls startMockSpectateMatch — that's what actually launches the two of them against
-// each other, plus a third process watching).
-const MOCK_DEMO_MATCH_ID = 'mock-demo-match'
-
-function injectMockUsers(users: V2User[], lobbyId: string, viewer: V2User | null): V2User[] {
-  if (lobbyId.trim().toLowerCase() !== 'debug') return users
-  const existing = new Set(users.map(u => u.uid))
-  const result = [...users]
-  const mockDefs: [V2User, number][] = [
-    [MOCK_USER_1, 46],
-    [MOCK_USER_2, 128],
-  ]
-  for (const [mock, ping] of mockDefs) {
-    if (!existing.has(mock.uid)) {
-      const clone: V2User = {
-        ...mock,
-        currentMatchId: MOCK_DEMO_MATCH_ID,
-        lastKnownPings: viewer
-          ? [...mock.lastKnownPings, { id: viewer.uid, ping }]
-          : mock.lastKnownPings,
-      }
-      result.push(clone)
-      existing.add(mock.uid)
-    }
-  }
-  return result
-}
 
 // ── User normalizer ───────────────────────────────────────────────────────────
 
@@ -259,6 +190,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
   const challengedUidRef = useRef<string | null>(null)
   const pendingChallengesRef = useRef(new Map<string, string>())
   const pendingByUserRef = useRef(new Map<string, string>())
+  const sentChallenges = useSentChallenges()
   const sentMatchRequestRef = useRef(new Set<string>())
   const outgoingChallengeStatusMsgRef = useRef(new Map<string, string>())
   const rankQueuePendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -398,7 +330,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
         for (const [lid, users] of Object.entries(prev)) {
           next[lid] = users.map(u =>
             u.currentMatchId?.startsWith('local-match-')
-              ? { ...u, currentMatchId: isMockUserId(u.uid) ? MOCK_DEMO_MATCH_ID : undefined }
+              ? { ...u, currentMatchId: getMockUser(u.uid)?.currentMatchId }
               : u
           )
         }
@@ -514,6 +446,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       pendingChallengesRef.current.clear()
       pendingByUserRef.current.clear()
       challengedUidRef.current = null
+      sentChallenges.clear()
       outgoingChallengeStatusMsgRef.current.clear()
 
       // Mark any still-pending challenge UI messages as declined so they don't
@@ -624,7 +557,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
             const normalized = (payload.users as any[])
               .map((u: any) => normalizeUser(u))
               .filter((u: V2User | null): u is V2User => u !== null)
-            setLobbyUsersForId(targetLobby, injectMockUsers(normalized, targetLobby, userRef.current))
+            setLobbyUsersForId(targetLobby, withMockUsers(normalized, targetLobby))
             break
           }
 
@@ -706,11 +639,12 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
               })
               if (isNew) setActiveLobbyIdBoth(newId)
               if (!allLobbyMessagesRef.current[newId]) {
-                allLobbyMessagesRef.current = { ...allLobbyMessagesRef.current, [newId]: [] }
-                setAllLobbyMessages(prev => ({ ...prev, [newId]: [] }))
+                const chat = startingMessages(newId, userRef.current)
+                allLobbyMessagesRef.current = { ...allLobbyMessagesRef.current, [newId]: chat }
+                setAllLobbyMessages(prev => ({ ...prev, [newId]: chat }))
               }
               if (!allLobbyUsersRef.current[newId]) {
-                const withMocks = injectMockUsers([], newId, userRef.current)
+                const withMocks = withMockUsers([], newId)
                 allLobbyUsersRef.current = { ...allLobbyUsersRef.current, [newId]: withMocks }
                 setAllLobbyUsers(prev => ({ ...prev, [newId]: withMocks }))
               }
@@ -719,10 +653,11 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
               subscribedLobbyIdsRef.current = [newId]
               setSubscribedLobbyIds([newId])
               setActiveLobbyIdBoth(newId)
-              allLobbyMessagesRef.current = { [newId]: [] }
-              setAllLobbyMessages({ [newId]: [] })
-              allLobbyUsersRef.current = { [newId]: injectMockUsers([], newId, userRef.current) }
-              setAllLobbyUsers({ [newId]: injectMockUsers([], newId, userRef.current) })
+              const chat = startingMessages(newId, userRef.current)
+              allLobbyMessagesRef.current = { [newId]: chat }
+              setAllLobbyMessages({ [newId]: chat })
+              allLobbyUsersRef.current = { [newId]: withMockUsers([], newId) }
+              setAllLobbyUsers({ [newId]: withMockUsers([], newId) })
             }
             break
           }
@@ -893,6 +828,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
               }
               sentMatchRequestRef.current.delete(payload.from as string)
               if (challengedUidRef.current === fromUid) challengedUidRef.current = null
+              sentChallenges.resolve(fromUid)
               addSystemMessage('Challenge was declined.')
             }
             break
@@ -903,6 +839,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
             const otherUid = payload.with
             if (typeof otherUid !== 'string') break
             if (challengedUidRef.current === otherUid) challengedUidRef.current = null
+            sentChallenges.resolve(otherUid)
             sentMatchRequestRef.current.delete(otherUid)
             const sentId = outgoingChallengeStatusMsgRef.current.get(otherUid)
             if (sentId) {
@@ -929,6 +866,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
             // Clear any pending ranked match popup now that the match is starting
             clearRankQueuePending()
             challengedUidRef.current = null
+            sentChallenges.resolve(opponentUid)
             activeMatchIdRef.current = matchId
             // Results need two accounts, so matches against guests are never uploaded.
             matchReportRef.current = hasGuest ? null : createMatchReport(matchId, start.ticket, start.gameName)
@@ -966,6 +904,9 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
           }
 
           case 'match-start-error': {
+            sentChallenges.resolve(challengedUidRef.current)
+            sentChallenges.resolve(payload.opponentId)
+            sentChallenges.resolve(payload.challengerId)
             challengedUidRef.current = null
             wasRankedMatchRef.current = false
             setIsInMatchBoth(false)
@@ -1027,11 +968,11 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
 
     const tick = () => {
       const lobbyId = activeLobbyIdRef.current
-      if (lobbyId.trim().toLowerCase() !== 'debug') return
+      if (!isDebugLobbyId(lobbyId)) return
       if (isInMatchRef.current) return
       if (Math.random() >= 0.5) return
 
-      const mockUser = Math.random() < 0.5 ? MOCK_USER_1 : MOCK_USER_2
+      const mockUser = MOCK_CHALLENGERS[Math.floor(Math.random() * MOCK_CHALLENGERS.length)]
       const now = Date.now()
       const myUid = userRef.current?.uid
       const myName = userRef.current?.userName ?? 'Player'
@@ -1246,7 +1187,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
 
   const sendChallenge = useCallback(async (targetUid: string): Promise<void> => {
     const currentUser = userRef.current
-    if (!currentUser?.uid || isInMatchRef.current || isRankQueuedRef.current) return
+    if (!currentUser?.uid || isInMatchRef.current || isRankQueuedRef.current || sentChallenges.has(targetUid)) return
 
     const lobbyIdForMessage = activeLobbyIdRef.current || DEFAULT_LOBBY_ID
     const opponentName = isMockUserId(targetUid)
@@ -1265,13 +1206,29 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     if (isMockUserId(targetUid)) {
       const lobbyId = activeLobbyIdRef.current
       const gameName = lobbyListRef.current.find(l => l.name === lobbyId)?.gameName ?? null
+      sentChallenges.add(targetUid)
+      const answer = await answerMockChallenge(targetUid)
+      // Gone when the connection dropped in the meantime.
+      if (!sentChallenges.has(targetUid)) return
+      sentChallenges.resolve(targetUid)
+      outgoingChallengeStatusMsgRef.current.delete(targetUid)
+      if (answer !== 'accept') {
+        updateChallengeMessage(statusMsgId, {
+          text: answer === 'decline' ? `${opponentName} declined your challenge.` : i18n.t('appV2.challengeUnanswered', { name: opponentName }),
+        })
+        return
+      }
+      if (isInMatchRef.current) return
       await launchMockMatch({ opponent: getMockUser(targetUid) ?? MOCK_USER_1, gameName, playerSlot: 0 })
       return
     }
 
     sentMatchRequestRef.current.delete(targetUid)
-    if (sendOnSocket({ type: 'challenge', to: targetUid, lobbyId: activeLobbyIdRef.current })) challengedUidRef.current = targetUid
-  }, [launchMockMatch, sendOnSocket, addMessageToLobby, resolveUserNameForUid])
+    if (sendOnSocket({ type: 'challenge', to: targetUid, lobbyId: activeLobbyIdRef.current })) {
+      challengedUidRef.current = targetUid
+      sentChallenges.add(targetUid)
+    }
+  }, [sentChallenges.add, sentChallenges.has, sentChallenges.resolve, updateChallengeMessage, launchMockMatch, sendOnSocket, addMessageToLobby, resolveUserNameForUid])
 
   const acceptChallenge = useCallback(async (messageId: string): Promise<void> => {
     const currentUser = userRef.current
@@ -1379,7 +1336,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     }
 
     // In the debug lobby, simulate a match-found popup after ~3s
-    if (activeLobbyIdRef.current.trim().toLowerCase() === 'debug') {
+    if (isDebugLobbyId(activeLobbyIdRef.current)) {
       mockRankTimerRef.current = setTimeout(() => {
         if (isInMatchRef.current || !userRef.current) return
         const myUser = userRef.current
@@ -1545,7 +1502,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
   // startMockSpectateMatch (../match) for what actually gets spawned.
   const startMockSpectateTest = useCallback(async (): Promise<void> => {
     const lobbyId = activeLobbyIdRef.current
-    if (lobbyId.trim().toLowerCase() !== 'debug') return
+    if (!isDebugLobbyId(lobbyId)) return
     try {
       await startMockSpectateMatch({ gameName: lobbyListRef.current.find(l => l.name === lobbyId)?.gameName ?? null })
     } catch (err) {
@@ -1554,13 +1511,13 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
   }, [])
 
   const recordMockReplay = useCallback(async (): Promise<void> => {
-    if (activeLobbyIdRef.current.trim().toLowerCase() !== 'debug' || isInMatchRef.current) return
+    if (!isDebugLobbyId(activeLobbyIdRef.current) || isInMatchRef.current) return
     await launchMockMatch({ opponent: MOCK_USER_2, playerName: MOCK_USER_1.userName, gameName: DEFAULT_GAME_ROM, playerSlot: 0, mustRecord: true })
   }, [launchMockMatch])
 
   /** Two local bots play each other and the match is streamed back through the server. Nothing is saved. */
   const watchMockMatch = useCallback(async (): Promise<void> => {
-    if (activeLobbyIdRef.current.trim().toLowerCase() !== 'debug' || isInMatchRef.current) return
+    if (!isDebugLobbyId(activeLobbyIdRef.current) || isInMatchRef.current) return
     if (!streams.serverReady) {
       addSystemMessage('Could not start the live match: streaming is not running on the server.')
       return
@@ -1570,7 +1527,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
 
   /** Two local bots play each other through Cloudflare's relay. Nothing is saved. */
   const playRelayedMockMatch = useCallback(async (): Promise<void> => {
-    if (activeLobbyIdRef.current.trim().toLowerCase() !== 'debug' || isInMatchRef.current) return
+    if (!isDebugLobbyId(activeLobbyIdRef.current) || isInMatchRef.current) return
     await launchMockMatch({ opponent: MOCK_USER_2, playerName: MOCK_USER_1.userName, gameName: DEFAULT_GAME_ROM, playerSlot: 0, relayed: true })
   }, [launchMockMatch])
 
@@ -1607,6 +1564,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     lobbyJoinError,
     clearLobbyJoinError: () => setLobbyJoinError(null),
     measuringUids,
+    challengedUids: sentChallenges.challengedUids,
     unreachableUids,
     measurePingNow,
     tournamentChangeSignals,

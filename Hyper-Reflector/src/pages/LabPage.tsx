@@ -15,7 +15,7 @@ import { StreamTestPanel } from '../components/stream/StreamTestPanel'
 import { ReplayAppliancePanel } from '../components/replay/ReplayAppliancePanel'
 import type { V2User } from '../types'
 import type { PingRecord } from '../pings/pingRecords'
-import { Button, Checkbox, ErrorText, Field, Heading, Input, Page, Row, Section, Stack, Text } from '../ui'
+import { Button, Checkbox, ErrorText, Field, Input, Page, Row, Section, Stack, Text } from '../ui'
 
 const SFIII_ROM = 'sfiii3nr1'
 
@@ -182,9 +182,7 @@ export function LabPage({ pings, users }: LabPageProps) {
   }
 
   return (
-    <Page>
-      <Heading as="h1">{t('labPage.title')}</Heading>
-
+    <Page title={t('labPage.title')}>
       <Section title={t('labPage.trainingMode')}>
         <GameSelect
           label={t('labPage.game')}

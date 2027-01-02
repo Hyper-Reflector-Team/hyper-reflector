@@ -259,7 +259,7 @@ export function SettingsPage({ onLogout }: SettingsPageProps = {}) {
   ];
 
   return (
-    <Page width={600}>
+    <Page title={t("nav.settings")}>
       <Section title={t("settingsPage.gameplay")}>
         <SettingSelect
           label={t("settingsPage.ggpoDelay")}

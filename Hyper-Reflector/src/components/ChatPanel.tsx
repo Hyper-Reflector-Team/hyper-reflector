@@ -3,19 +3,24 @@ import { useTranslation } from 'react-i18next'
 import { Eye, EyeOff, Swords, Trash2 } from 'lucide-react'
 import { getGameName } from '../games'
 import type { ModerationTools, Mute } from '../moderation/types'
+import { STICKERS } from '../stickers'
 import { useSettingsStore } from '../state/store'
 import type { V2Message, V2User } from '../types'
-import { Badge, ChatMessage, IconButton, Panel, PanelBody, PanelFooter, PanelHeader, Row, Stack, Text } from '../ui'
+import { EmptyText, Badge, ChatMessage, IconButton, Panel, PanelBody, PanelFooter, PanelHeader, Row, Stack, Text } from '../ui'
 import { formatTime } from '../utils/formatTime'
-import { findSharedNames } from '../utils/sharedNames'
+import { readStickerCode } from '../utils/stickerCode'
+import { groupMessages } from '../utils/groupMessages'
 import { ChatInput } from './lobby/ChatInput'
+import { HostBadge } from './lobby/HostBadge'
 import { OpponentConnection } from './lobby/OpponentConnection'
 import { ModBadge } from './moderation/ModBadge'
-import { PlayerTag } from './PlayerTag'
 import { MuteNotice } from './moderation/MuteNotice'
 import { ChallengeReply } from './shell/ChallengeReply'
 
 export function MessageText({ text, currentUserName }: { text: string; currentUserName?: string }) {
+  const code = readStickerCode(text)
+  const sticker = code && STICKERS.find((entry) => entry.code === code)
+  if (sticker) return <img src={sticker.image} alt={sticker.name} title={sticker.name} width={96} height={96} style={{ display: 'block' }} />
   return text.split(/(@\S+)/g).map((part, i) =>
     part.startsWith('@') ? (
       <Text key={i} tone="accent" bold={part.slice(1).toLowerCase() === currentUserName?.toLowerCase()}>{part}</Text>
@@ -84,6 +89,7 @@ type ChatPanelProps = {
   users: V2User[]
   lobbyGame?: string
   lobbyPassword?: string
+  hostUid?: string
   onSend: (text: string) => boolean
   onAcceptChallenge?: (messageId: string) => void
   onDeclineChallenge?: (messageId: string) => void
@@ -92,7 +98,7 @@ type ChatPanelProps = {
 }
 
 export function ChatPanel({
-  lobbyName, messages, currentUser, users, lobbyGame, lobbyPassword, onSend, onAcceptChallenge, onDeclineChallenge,
+  lobbyName, messages, currentUser, users, lobbyGame, lobbyPassword, hostUid, onSend, onAcceptChallenge, onDeclineChallenge,
   mute, moderation,
 }: ChatPanelProps) {
   const { t } = useTranslation()
@@ -103,16 +109,11 @@ export function ChatPanel({
     () => messages.filter((m) => m.role !== 'user' || !m.senderUid || !mutedUsers.includes(m.senderUid)),
     [messages, mutedUsers],
   )
-  const sharedNames = useMemo(
-    () => findSharedNames([...users, ...visibleMessages.map(({ senderUid, userName }) => ({ uid: senderUid, userName }))]),
-    [users, visibleMessages],
-  )
-
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [visibleMessages])
 
-  const renderMessage = (msg: V2Message) => {
+  const renderMessage = (msg: V2Message, continued: boolean) => {
     if (msg.role === 'system') {
       return <Text key={msg.id} as="p" size="sm" tone="muted" style={{ overflowWrap: 'anywhere' }}>{msg.text}</Text>
     }
@@ -137,15 +138,13 @@ export function ChatPanel({
         key={msg.id}
         name={msg.userName ?? ''}
         avatar={sender?.userProfilePic}
+        avatarBadge={!!hostUid && msg.senderUid === hostUid && <HostBadge show />}
         title={sender?.userTitle}
         time={formatTime(msg.timeStamp)}
         isSelf={isSelf}
-        badge={(
-          <>
-            {sharedNames.has(msg.senderUid ?? '') && <PlayerTag tag={msg.senderTag ?? sender?.tag} />}
-            <ModBadge show={sender?.isModerator} />
-          </>
-        )}
+        continued={continued}
+        tag={msg.senderTag ?? sender?.tag}
+        badge={<ModBadge show={sender?.isModerator} />}
         action={canDelete && (
           <IconButton
             type="button"
@@ -176,14 +175,16 @@ export function ChatPanel({
       <PanelBody>
         <Stack gap="md">
           {visibleMessages.length === 0 && (
-            <Text as="p" tone="muted" style={{ paddingTop: 24, textAlign: 'center' }}>{t('chatPanel.noMessages')}</Text>
+            <EmptyText>{t('chatPanel.noMessages')}</EmptyText>
           )}
-          {visibleMessages.map(renderMessage)}
+          {groupMessages(visibleMessages).map((group) => (
+            <Stack key={group[0].id} gap="xs">{group.map((msg, i) => renderMessage(msg, i > 0))}</Stack>
+          ))}
           <div ref={bottomRef} />
         </Stack>
       </PanelBody>
       <PanelFooter>
-        {mute ? <MuteNotice mute={mute} /> : <ChatInput users={users} currentUserUid={currentUser?.uid} onSend={onSend} />}
+        {mute ? <MuteNotice mute={mute} /> : <ChatInput users={users} currentUserUid={currentUser?.uid} noCooldown={!!hostUid && hostUid === currentUser?.uid} onSend={onSend} />}
       </PanelFooter>
     </Panel>
   )
