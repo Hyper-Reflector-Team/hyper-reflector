@@ -10,7 +10,11 @@ import {
 } from '../utils/pathSettings'
 import { GameSelect } from '../components/GameSelect'
 import { PathPicker } from '../components/PathPicker'
+import { PingCheckPanel } from '../components/lobby/PingCheckPanel'
+import { StreamTestPanel } from '../components/stream/StreamTestPanel'
 import { ReplayAppliancePanel } from '../components/replay/ReplayAppliancePanel'
+import type { V2User } from '../types'
+import type { PingRecord } from '../pings/pingRecords'
 import { Button, Checkbox, ErrorText, Field, Heading, Input, Page, Row, Section, Stack, Text } from '../ui'
 
 const SFIII_ROM = 'sfiii3nr1'
@@ -19,7 +23,10 @@ const SFIII_ROM = 'sfiii3nr1'
 // Flip to true to bring it back for local testing.
 const SHOW_PALETTE_EXTRACTOR = false
 
-export function LabPage() {
+/** Leave out pings and users when nobody is signed in. */
+type LabPageProps = { pings?: PingRecord[]; users?: V2User[] }
+
+export function LabPage({ pings, users }: LabPageProps) {
   const { t } = useTranslation()
   const emulatorPath = useSettingsStore(s => s.emulatorPath)
   const setEmulatorPath = useSettingsStore(s => s.setEmulatorPath)
@@ -222,6 +229,10 @@ export function LabPage() {
       </Section>
 
       <ReplayAppliancePanel gameName={labSelectedGame} />
+
+      <StreamTestPanel />
+
+      {pings && users && <PingCheckPanel pings={pings} users={users} />}
 
       {SHOW_PALETTE_EXTRACTOR && (
         <Section title={t('labPage.paletteExtractor')} icon={Palette}>

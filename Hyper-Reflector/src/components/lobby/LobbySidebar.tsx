@@ -124,12 +124,13 @@ type LobbySidebarProps = {
   rankQueueGame: string
   isRankQueued: boolean
   isInMatch: boolean
+  matchesOffReason?: string
   onToggleRankQueued: (queued: boolean) => void
 }
 
 export function LobbySidebar({
   lobbies, subscribedLobbyIds, activeLobbyId, allLobbyMessages, onSelect, onLeave, onAdd, onReorder,
-  rankQueueGame, isRankQueued, isInMatch, onToggleRankQueued,
+  rankQueueGame, isRankQueued, isInMatch, matchesOffReason, onToggleRankQueued,
 }: LobbySidebarProps) {
   const { t } = useTranslation()
   const unread = useUnreadLobbies(allLobbyMessages, activeLobbyId)
@@ -196,8 +197,8 @@ export function LobbySidebar({
             variant="primary"
             block
             aria-pressed={isRankQueued}
-            disabled={isInMatch}
-            title={isInMatch ? t('header.cannotQueueInMatch') : undefined}
+            disabled={isInMatch || (!!matchesOffReason && !isRankQueued)}
+            title={isInMatch ? t('header.cannotQueueInMatch') : matchesOffReason}
             onClick={() => onToggleRankQueued(!isRankQueued)}
           >
             {isRankQueued ? t('header.searching') : t('header.rankedQueue')}

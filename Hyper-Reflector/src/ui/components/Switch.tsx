@@ -25,13 +25,14 @@ const Track = styled.button`
 
   &[aria-checked='true'] { background: ${({ theme }) => theme.colors.accent}; }
   &[aria-checked='true']::after { transform: translateX(16px); background: ${({ theme }) => theme.colors.onAccent}; }
+  &:disabled { opacity: 0.5; cursor: default; }
   &:focus-visible { outline: 2px solid ${({ theme }) => theme.colors.text}; outline-offset: 1px; }
 `
 
-type SwitchProps = { label: string; checked: boolean; onChange: (checked: boolean) => void }
+type SwitchProps = { label: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }
 
-export function Switch({ label, checked, onChange }: SwitchProps) {
+export function Switch({ label, checked, disabled, onChange }: SwitchProps) {
   return (
-    <Track type="button" role="switch" aria-label={label} aria-checked={checked} onClick={() => onChange(!checked)} />
+    <Track type="button" role="switch" aria-label={label} aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)} />
   )
 }

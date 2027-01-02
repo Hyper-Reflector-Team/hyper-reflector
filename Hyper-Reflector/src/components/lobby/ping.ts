@@ -2,14 +2,12 @@ import type { V2User } from '../../types'
 
 export type PingResult = {
   ping: number | null
-  isUnstable?: boolean
-  networkType?: string
   source?: 'measured' | 'estimated'
 }
 
-function toPing({ ping, isUnstable, networkType, source }: V2User['lastKnownPings'][number]): PingResult {
+function toPing({ ping, source }: V2User['lastKnownPings'][number]): PingResult {
   const value = Number(ping)
-  return { ping: Number.isFinite(value) ? value : null, isUnstable, networkType, source }
+  return { ping: Number.isFinite(value) ? value : null, source }
 }
 
 export function resolvePing(user: V2User, viewer: V2User | null | undefined): PingResult {

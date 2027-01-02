@@ -61,7 +61,7 @@ export function useGuestMatch(playerName: string) {
     if (payload.type !== 'match-start' || matchIdRef.current) return
 
     const start = parseMatchStart(payload)
-    if (!start?.playerUid) return
+    if (!start?.playerUid || !start.isDirect) return
     matchIdRef.current = start.matchId
     setIsInMatch(true)
     resetCode()

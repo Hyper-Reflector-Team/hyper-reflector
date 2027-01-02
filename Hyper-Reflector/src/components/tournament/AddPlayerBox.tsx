@@ -113,7 +113,7 @@ export function AddPlayerBox({ onSearch, takenUids, onAdd }: AddPlayerBoxProps) 
                 onClick={() => add(match)}
               >
                 {match ? (
-                  <PlayerRow name={match.userName} country={match.countryCode} />
+                  <PlayerRow name={match.userName} tag={match.tag} country={match.countryCode} />
                 ) : (
                   <Row>
                     <UserPlus size={14} style={{ flexShrink: 0 }} />

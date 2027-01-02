@@ -3,7 +3,7 @@ import type { TournamentAction, TournamentDetails } from './tournamentRules'
 
 export type NewTournament = TournamentDetails & { format: TournamentFormat }
 
-export type FoundPlayer = { uid: string; userName: string; countryCode: string }
+export type FoundPlayer = { uid: string; userName: string; countryCode: string; tag?: string }
 
 export type Result<T = unknown> = Promise<Partial<T> & {
   error?: string

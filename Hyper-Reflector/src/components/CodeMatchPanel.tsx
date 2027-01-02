@@ -3,20 +3,23 @@ import { useTranslation } from 'react-i18next'
 import type { CodeMatch } from '../hooks/useCodeMatch'
 import { DEFAULT_GAME_ROM } from '../games'
 import { GameSelect } from './GameSelect'
-import { Button, Divider, ErrorText, Field, Input, Stack, Text } from '../ui'
+import { Button, Divider, ErrorText, Field, Input, Row, Stack, Switch, Text } from '../ui'
 
 type CodeMatchPanelProps = {
   codeMatch: CodeMatch
   isInMatch: boolean
+  /** Players with an account go through Cloudflare unless both choose this. */
+  canChooseDirect?: boolean
   /** Runs before a code is made or joined; return false to stop. */
   onBeforeStart?: () => boolean
 }
 
-export function CodeMatchPanel({ codeMatch, isInMatch, onBeforeStart }: CodeMatchPanelProps) {
+export function CodeMatchPanel({ codeMatch, isInMatch, canChooseDirect = false, onBeforeStart }: CodeMatchPanelProps) {
   const { t } = useTranslation()
   const { state, createCode, joinCode, cancelCode } = codeMatch
   const [game, setGame] = useState(DEFAULT_GAME_ROM)
   const [input, setInput] = useState('')
+  const [isDirect, setIsDirect] = useState(false)
   const [copiedCode, setCopiedCode] = useState<string | null>(null)
   const isPending = state.status === 'pending'
   const canStart = () => !onBeforeStart || onBeforeStart()
@@ -60,7 +63,7 @@ export function CodeMatchPanel({ codeMatch, isInMatch, onBeforeStart }: CodeMatc
           variant="primary"
           block
           disabled={isPending}
-          onClick={() => { if (canStart()) createCode(game) }}
+          onClick={() => { if (canStart()) createCode(game, isDirect) }}
         >
           {t('codeMatch.create')}
         </Button>
@@ -71,7 +74,7 @@ export function CodeMatchPanel({ codeMatch, isInMatch, onBeforeStart }: CodeMatc
         gap="md"
         onSubmit={(e: React.FormEvent) => {
           e.preventDefault()
-          if (input.trim() && canStart()) joinCode(input.trim())
+          if (input.trim() && canStart()) joinCode(input.trim(), isDirect)
         }}
       >
         <Field label={t('codeMatch.enterCode')}>
@@ -79,7 +82,13 @@ export function CodeMatchPanel({ codeMatch, isInMatch, onBeforeStart }: CodeMatc
         </Field>
         <Button type="submit" block disabled={isPending || !input.trim()}>{t('codeMatch.join')}</Button>
       </Stack>
-      <Text as="p" size="sm" tone="muted">{t('codeMatch.addressNotice')}</Text>
+      {canChooseDirect && (
+        <Row justify="space-between">
+          <Text>{t('codeMatch.direct')}</Text>
+          <Switch label={t('codeMatch.direct')} checked={isDirect} disabled={isPending} onChange={setIsDirect} />
+        </Row>
+      )}
+      <Text as="p" size="sm" tone="muted">{t(canChooseDirect ? 'codeMatch.directNotice' : 'codeMatch.addressNotice')}</Text>
     </Stack>
   )
 }

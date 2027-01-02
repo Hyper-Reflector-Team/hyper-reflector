@@ -1,15 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Eye, EyeOff, Swords } from 'lucide-react'
+import { Eye, EyeOff, Swords, Trash2 } from 'lucide-react'
 import { getGameName } from '../games'
+import type { ModerationTools, Mute } from '../moderation/types'
 import { useSettingsStore } from '../state/store'
 import type { V2Message, V2User } from '../types'
 import { Badge, ChatMessage, IconButton, Panel, PanelBody, PanelFooter, PanelHeader, Row, Stack, Text } from '../ui'
 import { formatTime } from '../utils/formatTime'
+import { findSharedNames } from '../utils/sharedNames'
 import { ChatInput } from './lobby/ChatInput'
+import { OpponentConnection } from './lobby/OpponentConnection'
+import { ModBadge } from './moderation/ModBadge'
+import { PlayerTag } from './PlayerTag'
+import { MuteNotice } from './moderation/MuteNotice'
 import { ChallengeReply } from './shell/ChallengeReply'
 
-function MessageText({ text, currentUserName }: { text: string; currentUserName?: string }) {
+export function MessageText({ text, currentUserName }: { text: string; currentUserName?: string }) {
   return text.split(/(@\S+)/g).map((part, i) =>
     part.startsWith('@') ? (
       <Text key={i} tone="accent" bold={part.slice(1).toLowerCase() === currentUserName?.toLowerCase()}>{part}</Text>
@@ -21,14 +27,15 @@ function MessageText({ text, currentUserName }: { text: string; currentUserName?
 
 type ChallengeMessageProps = {
   msg: V2Message
-  currentUserUid?: string
+  currentUser: V2User | null
+  opponent?: V2User
   onAccept?: (id: string) => void
   onDecline?: (id: string) => void
 }
 
-function ChallengeMessage({ msg, currentUserUid, onAccept, onDecline }: ChallengeMessageProps) {
+function ChallengeMessage({ msg, currentUser, opponent, onAccept, onDecline }: ChallengeMessageProps) {
   const { t } = useTranslation()
-  const canReply = msg.challengeOpponentId === currentUserUid && !msg.challengeStatus
+  const canReply = msg.challengeOpponentId === currentUser?.uid && !msg.challengeStatus
   return (
     <Panel style={{ flexShrink: 0 }}>
       <Stack pad="sm">
@@ -38,10 +45,11 @@ function ChallengeMessage({ msg, currentUserUid, onAccept, onDecline }: Challeng
           {msg.challengeGameName && <Badge tone="accent">{getGameName(msg.challengeGameName)}</Badge>}
           {msg.challengeStatus && (
             <Text size="sm" tone="muted">
-              {msg.challengeStatus === 'accepted' ? t('chatPanel.accepted') : t('chatPanel.declined')}
+              {t(`chatPanel.${msg.challengeStatus}`)}
             </Text>
           )}
         </Row>
+        {!msg.challengeStatus && <OpponentConnection opponent={opponent} viewer={currentUser} />}
         {canReply && (
           <ChallengeReply
             acceptLabel={t('chatPanel.accept')}
@@ -79,10 +87,13 @@ type ChatPanelProps = {
   onSend: (text: string) => boolean
   onAcceptChallenge?: (messageId: string) => void
   onDeclineChallenge?: (messageId: string) => void
+  mute?: Mute | null
+  moderation?: ModerationTools
 }
 
 export function ChatPanel({
   lobbyName, messages, currentUser, users, lobbyGame, lobbyPassword, onSend, onAcceptChallenge, onDeclineChallenge,
+  mute, moderation,
 }: ChatPanelProps) {
   const { t } = useTranslation()
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -91,6 +102,10 @@ export function ChatPanel({
   const visibleMessages = useMemo(
     () => messages.filter((m) => m.role !== 'user' || !m.senderUid || !mutedUsers.includes(m.senderUid)),
     [messages, mutedUsers],
+  )
+  const sharedNames = useMemo(
+    () => findSharedNames([...users, ...visibleMessages.map(({ senderUid, userName }) => ({ uid: senderUid, userName }))]),
+    [users, visibleMessages],
   )
 
   useEffect(() => {
@@ -102,11 +117,13 @@ export function ChatPanel({
       return <Text key={msg.id} as="p" size="sm" tone="muted" style={{ overflowWrap: 'anywhere' }}>{msg.text}</Text>
     }
     if (msg.role === 'challenge') {
+      const isOurs = msg.challengeChallengerId === currentUser?.uid
       return (
         <ChallengeMessage
           key={msg.id}
           msg={msg}
-          currentUserUid={currentUser?.uid}
+          currentUser={currentUser}
+          opponent={usersById.get((isOurs ? msg.challengeOpponentId : msg.challengeChallengerId) ?? '')}
           onAccept={onAcceptChallenge}
           onDecline={onDeclineChallenge}
         />
@@ -114,6 +131,7 @@ export function ChatPanel({
     }
     const isSelf = !!msg.senderUid && msg.senderUid === currentUser?.uid
     const sender = usersById.get(msg.senderUid ?? '') ?? (isSelf ? currentUser : undefined)
+    const canDelete = !!moderation && (isSelf || moderation.role === 'owner' || !sender?.isModerator)
     return (
       <ChatMessage
         key={msg.id}
@@ -122,6 +140,24 @@ export function ChatPanel({
         title={sender?.userTitle}
         time={formatTime(msg.timeStamp)}
         isSelf={isSelf}
+        badge={(
+          <>
+            {sharedNames.has(msg.senderUid ?? '') && <PlayerTag tag={msg.senderTag ?? sender?.tag} />}
+            <ModBadge show={sender?.isModerator} />
+          </>
+        )}
+        action={canDelete && (
+          <IconButton
+            type="button"
+            size="sm"
+            variant="ghost"
+            title={t('moderation.deleteMessage')}
+            aria-label={t('moderation.deleteMessage')}
+            onClick={() => moderation.onDeleteMessage(msg.id)}
+          >
+            <Trash2 size={14} />
+          </IconButton>
+        )}
       >
         <MessageText text={msg.text} currentUserName={currentUser?.userName} />
       </ChatMessage>
@@ -147,7 +183,7 @@ export function ChatPanel({
         </Stack>
       </PanelBody>
       <PanelFooter>
-        <ChatInput users={users} currentUserUid={currentUser?.uid} onSend={onSend} />
+        {mute ? <MuteNotice mute={mute} /> : <ChatInput users={users} currentUserUid={currentUser?.uid} onSend={onSend} />}
       </PanelFooter>
     </Panel>
   )

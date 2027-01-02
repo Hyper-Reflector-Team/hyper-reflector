@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import styled from '@emotion/styled'
 import type { UserTitleData } from '../../types'
 import { CountryFlag } from '../../components/CountryFlag'
+import { PlayerTag } from '../../components/PlayerTag'
 import { UserTitle } from '../../components/UserTitle'
 import { Avatar } from './Avatar'
 import { Row } from './layout'
@@ -13,6 +14,7 @@ const PlayerLine = styled(Row)`
 
 type PlayerRowProps = {
   name: string
+  tag?: string
   avatar?: string | null
   showAvatar?: boolean
   country?: string | null
@@ -21,14 +23,15 @@ type PlayerRowProps = {
   children?: ReactNode
 }
 
-export function PlayerRow({ name, avatar, showAvatar, country, away, children }: PlayerRowProps) {
+export function PlayerRow({ name, tag, avatar, showAvatar, country, away, children }: PlayerRowProps) {
   return (
     <PlayerLine>
       {showAvatar && <Avatar name={name} src={avatar} size={24} />}
       <CountryFlag code={country} />
-      <Text truncate tone={away ? 'muted' : 'text'} style={{ flex: 1 }}>
-        {name}
-      </Text>
+      <Row gap="xs" grow>
+        <Text truncate tone={away ? 'muted' : 'text'}>{name}</Text>
+        <PlayerTag tag={tag} />
+      </Row>
       {children}
     </PlayerLine>
   )
@@ -77,6 +80,7 @@ export function Score({ left, right }: { left: number; right: number }) {
 }
 
 const MessageBody = styled.div`
+  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 `
@@ -87,21 +91,26 @@ type ChatMessageProps = {
   title?: UserTitleData | null
   time?: ReactNode
   isSelf?: boolean
+  badge?: ReactNode
+  /** Goes on the right, such as a button. */
+  action?: ReactNode
   children: ReactNode
 }
 
-export function ChatMessage({ name, avatar, title, time, isSelf, children }: ChatMessageProps) {
+export function ChatMessage({ name, avatar, title, time, isSelf, badge, action, children }: ChatMessageProps) {
   return (
     <Row as="article" align="start" gap="md">
       <Avatar name={name} src={avatar} />
       <MessageBody>
         <Row wrap gap="sm">
           <Text bold tone={isSelf ? 'nameSelf' : 'nameOther'}>{name}</Text>
+          {badge}
           <UserTitle title={title} />
           {time && <Text size="xs" tone="muted">{time}</Text>}
         </Row>
         <Text as="div" tone="chatText">{children}</Text>
       </MessageBody>
+      {action}
     </Row>
   )
 }

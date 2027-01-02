@@ -1,4 +1,5 @@
 import { listen } from '@tauri-apps/api/event'
+import type { RelayLogin } from '../external-api/relay'
 import { isTauriEnv } from '../utils/pathSettings'
 
 /** The server's recording of a match. Missing when the match isn't recorded. */
@@ -14,6 +15,9 @@ export type MatchStart = {
     serverPort?: number
     gameName?: string
     hasGuest: boolean
+    /** Only for codes: both players chose it, or one has no account. Everything else goes through Cloudflare. */
+    isDirect: boolean
+    relay?: RelayLogin
     replay?: MatchRecording
 }
 
@@ -23,6 +27,11 @@ export function parseRecording(value: unknown): MatchRecording | undefined {
     const { port, sessionId } = (value ?? {}) as Partial<MatchRecording>
     const isUsable = (id: unknown): id is number => Number.isSafeInteger(id) && Number(id) > 0
     return isUsable(port) && port <= 65535 && isUsable(sessionId) ? { port, sessionId } : undefined
+}
+
+function parseLogin(value: unknown): RelayLogin | undefined {
+    const { username, credential } = (value ?? {}) as Partial<RelayLogin>
+    return text(username) && text(credential) ? { username: username!, credential: credential! } : undefined
 }
 
 export function parseMatchStart(payload: Record<string, unknown>): MatchStart | null {
@@ -40,6 +49,8 @@ export function parseMatchStart(payload: Record<string, unknown>): MatchStart | 
         serverPort: payload.serverPort !== undefined ? Number(payload.serverPort) : undefined,
         gameName: text(payload.gameName),
         hasGuest: payload.hasGuest === true,
+        isDirect: payload.isDirect === true,
+        relay: parseLogin(payload.relay),
         replay: parseRecording(payload.replay),
     }
 }

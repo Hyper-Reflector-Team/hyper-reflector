@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { RankQueuePendingData } from '../../hooks/useWebSocket'
-import { Button, Grid, Modal, Stack, Text } from '../../ui'
+import { Button, Grid, Modal, Row, Stack, Text } from '../../ui'
+import { AdapterIcon, UnstableMark } from '../ConnectionMarks'
 import { CountryFlag } from '../CountryFlag'
 
 const secondsUntil = (time: number) => Math.max(0, Math.ceil((time - Date.now()) / 1000))
@@ -16,6 +17,10 @@ function Side({ player }: { player: RankQueuePendingData['playerA'] }) {
       <CountryFlag code={player.countryCode} className="h-5" />
       <Text bold size="lg" truncate title={player.userName} style={{ maxWidth: '100%' }}>{player.userName}</Text>
       <Text size="sm" tone="muted">{player.accountElo} ELO</Text>
+      <Row style={{ minHeight: 18 }}>
+        <AdapterIcon quality={player.connectionQuality} />
+        <UnstableMark quality={player.connectionQuality} />
+      </Row>
     </Stack>
   )
 }

@@ -106,11 +106,29 @@
     "formatLocked": "Results are in, so this can no longer change.",
     "formatRemakesBracket": "This makes the bracket again from the seeds."
   },
+  "notices": {
+    "tryNow": "今すぐ再試行",
+    "server": "Hyper Reflectorのサーバーに接続できません。再接続しています… ラボとこのPCに保存した大会は使えます。",
+    "internet": "このPCはインターネットに接続されていません。ラボとこのPCに保存した大会は使えます。",
+    "limited": "お使いのネットワークからの接続またはメッセージが多すぎます。約1分後に再試行します。",
+    "login": "サーバーでログインを確認できませんでした。一度ログアウトして、もう一度ログインしてください。",
+    "relay-unavailable": "Cloudflareが停止しているため、現在対戦を開始できません。両方が直接接続を選べば、コードでの対戦は可能です。",
+    "relay-limit": "今月のCloudflareのデータ量を使い切ったため、対戦を開始できません。両方が直接接続を選べば、コードでの対戦は可能です。",
+    "blocked": "このPCからCloudflareに接続できないため、対戦を開始できません。ファイアウォールやVPNが原因の可能性があります。両方が直接接続を選べば、コードでの対戦は可能です。"
+  },
   "appV2": {
+    "networkLimited": "お使いのネットワークからの接続またはメッセージが多すぎます。約1分後に再接続します。",
+    "tooManyLobbies": "お使いのネットワークから作成されたロビーが多すぎます。10分待ってからもう一度お試しください。",
     "appName": "Hyper Reflector",
     "loading": "Loading...",
     "reconnecting": "Disconnected — reconnecting…",
-    "disconnected": "Disconnected from server"
+    "disconnected": "Disconnected from server",
+    "challengeUnanswered": "{{name}}さんから対戦申請への返事がありませんでした。",
+    "challengeLeft": "{{name}}さんは返事をする前に退出しました。",
+    "relayFailed": "Cloudflare経由で相手に接続できなかったため、対戦を開始できませんでした。もう一度お試しください。",
+    "opponentFailed": "相手が接続できなかったため、対戦を開始できませんでした。",
+    "relayEnding": "データ量の上限に達したため、この対戦は数分後に終了します。",
+    "relayLost": "Cloudflare経由の接続が切れました。"
   },
   "labPage": {
     "noEmulatorPath": "No emulator path configured. Browse for the emulator below.",
@@ -243,7 +261,7 @@
     "winsStatLine": "Wins {{wins}} · Games {{games}}",
     "loadMore": "Load more",
     "endOfList": "End of list",
-    "searchPlaceholder": "Search by player name…",
+    "searchPlaceholder": "名前または#タグで検索…",
     "resultCount_one": "{{count}} result",
     "resultCount_other": "{{count}} results",
     "clear": "Clear",
@@ -297,7 +315,13 @@
     "default": "Default",
     "preview": "Preview",
     "stop": "Stop",
-    "browse": "Browse"
+    "browse": "Browse",
+    "streaming": "配信",
+    "streamMatches": "自分の対戦を配信する",
+    "streamMatchesHint": "他のプレイヤーがロビーからあなたの対戦をライブで見られるようになります。視聴者がいる間だけ、約1 Mbpsのアップロードを使用します。エミュレーターはウィンドウまたはボーダーレス全画面にしてください。",
+    "allowOpponentStream": "対戦相手による配信を許可する",
+    "allowOpponentStreamHint": "両方のプレイヤーが同意した対戦だけが配信されます",
+    "allowOpponentStreamImplied": "自分の対戦を配信している間は常にオンです"
   },
   "homePage": {
     "noWinsRecorded": "No wins recorded yet.",
@@ -394,9 +418,9 @@
     "inappropriateName": "Please choose a different name."
   },
   "playerList": {
-    "estimating": "Estimating…",
-    "cannotReach": "Can't reach — retries periodically",
-    "unstable": "Unstable",
+    "tagHint": "この番号は、名前を変更しても変わりません。",
+    "estimating": "測定中…",
+    "cannotReach": "応答がありません。後で再試行します",
     "noPingData": "No ping data",
     "lessThanOneMs": "< 1 ms",
     "pingMs": "{{ms}} ms",
@@ -420,7 +444,8 @@
     "playersCount": "Players ({{count}})",
     "noPlayersInLobby": "No players in lobby",
     "inMatchCount": "In Match ({{count}})",
-    "afkCount": "AFK ({{count}})"
+    "afkCount": "AFK ({{count}})",
+    "estimate": "推定値"
   },
   "chatPanel": {
     "send": "送信",
@@ -432,7 +457,8 @@
     "showPassword": "Show password",
     "noMessages": "No messages yet. Say hello!",
     "typeMessage": "Type a message...",
-    "charsRemaining": "{{count}} remaining"
+    "charsRemaining": "{{count}} remaining",
+    "expired": "期限切れ"
   },
   "header": {
     "lobbies": "ロビー",
@@ -463,6 +489,7 @@
     "unknownUser": "Unknown",
     "accepted": "Accepted",
     "declined": "Declined",
+    "expired": "期限切れ",
     "respondedBy": "by {{name}}",
     "accept": "Accept",
     "decline": "Decline"
@@ -494,8 +521,15 @@
       "expired": "コードの期限が切れました。新しいコードを作成してください。",
       "offline": "サーバーに接続できませんでした。",
       "start-failed": "対戦を開始できませんでした。",
-      "unknown": "問題が発生しました。もう一度お試しください。"
-    }
+      "unknown": "問題が発生しました。もう一度お試しください。",
+      "blocked": "同じネットワークの誰かがBANされたため、現在ブロックされています。",
+      "relay-player-limit": "今日のデータ量の上限に達したため、明日まで対戦を開始できません。両方が直接接続を選べば、コードでの対戦は可能です。",
+      "relay-opponent-limit": "相手は今日これ以上対戦できません。両方が直接接続を選べば、コードでの対戦は可能です。",
+      "relay-limit": "今月の対戦用データ量の上限に達しました。両方が直接接続を選べば、コードでの対戦は可能です。",
+      "relay-unavailable": "現在Cloudflareを利用できないため、対戦を開始できません。後でもう一度お試しください。"
+    },
+    "direct": "直接接続する",
+    "directNotice": "対戦はCloudflareを経由するため、IPアドレスは相手に知られません。両方がこの設定をオンにした場合、または相手がアカウントを持っていない場合のみ直接接続し、お互いのIPアドレスが見えます。"
   },
   "nav": {
     "menu": "メインメニュー",
@@ -524,6 +558,59 @@
     "none": "リプレイはまだありません。",
     "noneFound": "「{{term}}」のリプレイは見つかりませんでした。"
   },
+  "stream": {
+    "testTitle": "配信テスト",
+    "testHint": "「開始」を押してから試合を始めてください。エミュレーターが開くと、その映像と音声だけが自動で取り込まれます。映像はこのPCに戻る接続を通るだけで、外部には送信されません。全画面はボーダーレスのみ対応しています。",
+    "quality": "画質",
+    "qualityOption": "{{height}}p · {{mbps}} Mbps",
+    "start": "開始",
+    "stop": "停止",
+    "failed": "配信を開始できませんでした: {{reason}}",
+    "waiting": "エミュレーターが開くのを待っています…",
+    "fps": "フレームレート",
+    "size": "映像サイズ",
+    "upload": "アップロード",
+    "fullScreenPaused": "エミュレーターが全画面のため一時停止中です。ウィンドウ表示にするか、エミュレーターのVideoメニューで「Windowed Fullscreen」をオンにしてください。",
+    "sound": "音声",
+    "soundOn": "再生中",
+    "soundOff": "無音",
+    "encodeTime": "1フレームの圧縮時間",
+    "limitedBy": "制限の原因: {{reason}}",
+    "mute": "ミュート",
+    "volume": "音量",
+    "unmute": "ミュート解除",
+    "fullscreen": "全画面",
+    "live": "ライブ",
+    "mockTitle": "モック対戦",
+    "chat": "観戦チャット",
+    "hideChat": "チャットを隠す",
+    "showChat": "チャットを表示",
+    "chatEmpty": "他の観戦者に話しかけてみましょう。プレイヤーには表示されません。",
+    "chatTooFast": "メッセージの送信が速すぎます。数秒待ってください。",
+    "watchLive": "ライブで見る",
+    "watchingCount": "{{count}}人が視聴中",
+    "matchTitle": "{{p1}} vs {{p2}}",
+    "starting": "対戦を視聴できるようにしています…",
+    "byOpponent": "対戦相手が配信しています。",
+    "ownStopped": "この対戦の配信を停止しました。",
+    "ownNotAllowed": "配信していません：対戦相手が許可していません。",
+    "ownFailed": "問題が発生したため配信を停止しました。対戦には影響ありません。",
+    "stopOwn": "配信を停止",
+    "startAgain": "配信を再開",
+    "tryAgain": "再試行",
+    "connecting": "配信に接続中…",
+    "reconnecting": "配信が一時停止しました。再接続中…",
+    "ended": "配信は終了しました。",
+    "refusedFull": "この配信は満員です。しばらくしてからもう一度お試しください。",
+    "refusedBusy": "現在、配信中の対戦が多すぎます。しばらくしてからもう一度お試しください。",
+    "refusedLimit": "ライブ配信のデータ量が上限に達しました。後でもう一度お試しください。",
+    "refusedReplaced": "あなたの視聴枠は優先ユーザーに譲られました。しばらくしてからもう一度お試しください。",
+    "refusedNetworkFull": "お使いのネットワークで配信を見ている人が多すぎます。誰かが視聴をやめてからもう一度お試しください。",
+    "refusedPrivate": "この対戦はプライベートロビーで行われています。",
+    "refusedTooMany": "試行回数が多すぎます。1分待ってからもう一度お試しください。",
+    "refusedNoConnection": "配信に接続できませんでした。ネットワークでブロックされている可能性があります。",
+    "refusedUnavailable": "現在、ライブ配信は利用できません。"
+  },
   "playersPage": {
     "rankings": "Rankings",
     "myProfile": "My profile",
@@ -534,5 +621,82 @@
     "region": "Region",
     "searching": "Searching…",
     "statsFor": "{{game}} stats"
+  },
+  "moderation": {
+    "title": "モデレーション",
+    "open": "ミュート・BAN",
+    "openFor": "{{name}}をミュート・BAN",
+    "dialogTitle": "{{name}}の管理",
+    "close": "閉じる",
+    "badge": "Mod",
+    "badgeHint": "モデレーター",
+    "mute": "ミュート",
+    "ban": "BAN",
+    "unmute": "ミュート解除",
+    "unban": "BAN解除",
+    "muteState": "ミュート中",
+    "banState": "BAN中",
+    "muteHint": "ロビーと配信のチャットが使えなくなります。対戦と観戦はできます。",
+    "banHint": "すぐに切断され、Hyper Reflectorを使えなくなります。同じネットワークも最大24時間ブロックされます。",
+    "lengthLabel": "期間",
+    "reason": "理由",
+    "reasonOptional": "理由（任意）",
+    "reasonGiven": "理由：{{reason}}",
+    "by": "実行者：{{name}}",
+    "until": "{{date}}まで。",
+    "untilLifted": "モデレーターが解除するまで。",
+    "length": {
+      "minutes": "{{count}}分",
+      "hours_other": "{{count}}時間",
+      "days_other": "{{count}}日",
+      "forever": "解除するまで"
+    },
+    "moderator": "モデレーター",
+    "moderatorHint": "プレイヤーのミュート・BANとチャットの削除ができます。変更できるのはオーナーだけです。",
+    "priority": "優先視聴者",
+    "priorityHint": "満員の配信でもいつでも視聴できます。この設定はオーナーだけに表示されます。",
+    "ownerLocked": "オーナーは常に有効です。",
+    "youAreMuted": "ミュートされています。",
+    "deleteMessage": "全員のチャットから削除",
+    "banned": "BANされています",
+    "networkBlocked": "お使いのネットワークはブロックされています",
+    "networkBlockedHint": "同じネットワークの誰かがBANされたため、しばらくの間サインインできません。",
+    "tryAgain": "もう一度試す",
+    "current": "現在のミュート・BAN",
+    "nobody": "ミュート・BAN中のプレイヤーはいません。",
+    "logTitle": "履歴",
+    "logEmpty": "まだ履歴はありません。",
+    "loadMore": "もっと見る",
+    "log": {
+      "mute": "{{by}}が{{target}}をミュート",
+      "unmute": "{{by}}が{{target}}のミュートを解除",
+      "ban": "{{by}}が{{target}}をBAN",
+      "unban": "{{by}}が{{target}}のBANを解除",
+      "add-moderator": "{{by}}が{{target}}をモデレーターに任命",
+      "remove-moderator": "{{by}}が{{target}}のモデレーター権限を解除",
+      "delete-message": "{{by}}が{{target}}のメッセージを削除"
+    },
+    "errors": {
+      "not-allowed": "このプレイヤーには実行できません。",
+      "account-not-found": "このアカウントは存在しません。",
+      "reason-required": "理由を入力してください。",
+      "player-banned": "先にBANを解除してください。",
+      "other": "うまくいきませんでした。もう一度お試しください。"
+    }
+  },
+  "pingCheck": {
+    "title": "Pingの確認",
+    "hint": "実際のPingとサーバーの推定値です。近い値になるはずです。",
+    "empty": "まだ比較できるデータがありません。他のプレイヤーがいるロビーでしばらくお待ちください。",
+    "result": "実測 {{measured}} ms、推定 {{estimated}} ms"
+  },
+  "connection": {
+    "wifi": "Wi-Fi接続",
+    "wired": "有線接続",
+    "unstable": "不安定",
+    "loss": "パケットの{{percent}}%が失われています",
+    "spikes": "ラグが頻発しています",
+    "jitter": "Pingが{{ms}} ms前後ばらついています",
+    "estimatedPing": "約{{ms}} ms"
   }
 }

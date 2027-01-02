@@ -1,6 +1,13 @@
 // WARNING this is likely to be deprecated and removed at some point as it's not necessary long term
 // I did not write this, this is a port by chatGPT of the our original node proxy
-use crate::{approved_programs::ensure_approved, resolve_emulator_path, resolve_lua_args};
+use crate::{
+    approved_programs::ensure_approved,
+    relay::{
+        game::{Carried, MatchRelay},
+        Login,
+    },
+    resolve_emulator_path, resolve_lua_args,
+};
 use anyhow::anyhow;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -93,6 +100,8 @@ pub struct StartArgs {
 pub struct ProxyRuntime {
     // Punch socket bound to emulator_game_port — released before emulator starts.
     punch_sock: Mutex<Option<Arc<UdpSocket>>>,
+    // Set when the match goes through Cloudflare. There is no punch socket then.
+    relay: Mutex<Option<Carried>>,
     opponent: Arc<Mutex<Option<SocketAddr>>>,
     child: Mutex<Option<tokio::process::Child>>,
     reader_task: Mutex<Option<JoinHandle<()>>>,
@@ -109,9 +118,18 @@ impl ProxyRuntime {
         let sock = UdpSocket::bind(SocketAddr::from((Ipv4Addr::UNSPECIFIED, emu_port)))
             .await
             .map_err(|e| anyhow!("Failed to bind punch socket on port {emu_port}: {e}"))?;
+        Ok(Self::with(app, args, Some(sock), None))
+    }
 
-        Ok(Arc::new(Self {
-            punch_sock: Mutex::new(Some(Arc::new(sock))),
+    fn with(
+        app: AppHandle,
+        args: StartArgs,
+        sock: Option<UdpSocket>,
+        relay: Option<Carried>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            punch_sock: Mutex::new(sock.map(Arc::new)),
+            relay: Mutex::new(relay),
             opponent: Arc::new(Mutex::new(None)),
             child: Mutex::new(None),
             reader_task: Mutex::new(None),
@@ -120,7 +138,7 @@ impl ProxyRuntime {
             app,
             args,
             match_closed: AtomicBool::new(false),
-        }))
+        })
     }
 
     async fn get_sock(&self) -> Option<Arc<UdpSocket>> {
@@ -490,7 +508,7 @@ impl ProxyRuntime {
                 "type": "info",
                 "message": {
                     "title": "Emulator launching",
-                    "description": format!("Connecting directly to {peer_ip}:{peer_port}")
+                    "description": "Connecting to your opponent"
                 }
             }),
         );
@@ -505,6 +523,7 @@ impl ProxyRuntime {
             handle.abort();
         }
         *self.punch_sock.lock().await = None;
+        *self.relay.lock().await = None;
         self.kill_emulator_process("proxy-stop").await?;
         Ok(())
     }
@@ -783,15 +802,14 @@ impl ProxyManager {
     }
 }
 
-#[tauri::command]
-pub async fn start_proxy(
-    app: AppHandle,
-    state: tauri::State<'_, ProxyManager>,
-    args: StartArgs,
-) -> Result<String, String> {
-    let mut args = args;
-    let resolved_path = resolve_emulator_path(&app, &args.emulator_path)?;
-    ensure_approved(&app, &resolved_path)?;
+/// Checks the emulator and ends the match from before.
+async fn prepare(
+    app: &AppHandle,
+    state: &ProxyManager,
+    mut args: StartArgs,
+) -> Result<StartArgs, String> {
+    let resolved_path = resolve_emulator_path(app, &args.emulator_path)?;
+    ensure_approved(app, &resolved_path)?;
     args.emulator_path = resolved_path.to_string_lossy().to_string();
 
     let existing = state.inner.lock().await.take();
@@ -801,6 +819,64 @@ pub async fn start_proxy(
             .await
             .map_err(|e| format!("Failed to stop previous proxy: {e}"))?;
     }
+    Ok(args)
+}
+
+/// Like start_proxy, but through Cloudflare. `peer` is where the opponent's side left its relay, and
+/// open_match_relay has to come first. Resolves once the emulator is running.
+#[tauri::command]
+pub async fn start_relayed_match(
+    app: AppHandle,
+    state: tauri::State<'_, ProxyManager>,
+    relay: tauri::State<'_, MatchRelay>,
+    args: StartArgs,
+    peer: String,
+) -> Result<(), String> {
+    let args = prepare(&app, &state, args).await?;
+    let match_id = args.match_id.clone().ok_or("the match has no id")?;
+    let game_port = args.emulator_game_port.unwrap_or(7000);
+    let on_lost = {
+        let (app, match_id) = (app.clone(), match_id.clone());
+        move |reason: String| {
+            let lost = json!({ "matchId": match_id, "reason": reason });
+            let _ = app.emit("match-relay-lost", lost);
+        }
+    };
+    let carried = relay.start(&match_id, &peer, game_port, on_lost).await?;
+    let address = carried.address;
+    let rt = ProxyRuntime::with(app, args, None, Some(carried));
+    rt.wait_for_udp_port_free(game_port, Duration::from_secs(5))
+        .await
+        .map_err(|e| format!("port {game_port} is in use: {e}"))?;
+    rt.start_emulator(address).await.map_err(|e| e.to_string())?;
+    *state.inner.lock().await = Some(rt);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn renew_match_login(
+    state: tauri::State<'_, ProxyManager>,
+    match_id: String,
+    login: Login,
+) -> Result<(), String> {
+    let runtime = state.inner.lock().await.clone();
+    let messenger = match runtime {
+        Some(rt) if rt.args.match_id.as_ref() == Some(&match_id) => {
+            rt.relay.lock().await.as_ref().map(Carried::messenger)
+        }
+        _ => None,
+    };
+    let messenger = messenger.ok_or("this match is not running")?;
+    messenger.renew_login(login).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn start_proxy(
+    app: AppHandle,
+    state: tauri::State<'_, ProxyManager>,
+    args: StartArgs,
+) -> Result<String, String> {
+    let args = prepare(&app, &state, args).await?;
 
     let rt = ProxyRuntime::new(app, args)
         .await

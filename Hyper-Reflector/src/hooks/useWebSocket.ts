@@ -4,13 +4,6 @@ import { useSettingsStore } from '../state/store'
 // @ts-ignore
 import { SIGNAL_URL } from '../external-api/serverUrls'
 import type { V2User, V2Message, V2Lobby, ConnectionStatus } from '../types'
-import {
-  initWebRTC,
-  startCall,
-  answerCall,
-  declineCall as webrtcDeclineCall,
-  closeConnectionWithUser,
-} from '../webRTC/WebPeer'
 import { isLabTestMatchActive, isMockUserId, startMockMatch, startMockSpectateMatch, startProxyMatch } from '../match'
 import api from '../external-api/requests'
 import { auth } from '../utils/firebase'
@@ -21,15 +14,35 @@ import {
   readMatchStatsFile,
   clearMatchStatsFile,
 } from '../utils/matchFiles'
+import { onMatchRelayLost } from '../match/relayMatch'
 import { onMatchEnd, parseMatchStart } from '../match/matchStart'
 import { useCodeMatch } from './useCodeMatch'
+import { useMatchStreams } from './useMatchStreams'
+import { useMatchRelay } from './useMatchRelay'
+import { usePings } from './usePings'
+import { useConnectionProblem } from './useConnectionProblem'
+import { useRelayTest } from './useRelayTest'
+import { useRights } from './useRights'
 import { DEFAULT_GAME_ROM } from '../games'
 import { createMatchReport, currentMatchReport, recordGame, type MatchReport } from '../match/matchReport'
-import { peerLatencyManager } from '../webRTC/peerLatencyManager'
+import { parseConnectionQuality, type ConnectionQuality } from '../pings/connectionQuality'
+import i18n from '../i18n'
 
 
 
 const DEFAULT_LOBBY_ID = 'Hyper Reflector'
+/** The server closes the connection with this code when too much comes from one network. */
+const RATE_LIMITED_CLOSE_CODE = 4029
+const RATE_LIMITED_WAIT_MS = 60_000
+const BANNED_CLOSE_CODE = 4003
+const JOIN_REFUSED_CLOSE_CODE = 4001
+const REFUSED_WAIT_MS = 2 * 60_000
+
+/** Never gives up, but asks less often after about five minutes. The random part keeps players from all coming back at once. */
+function reconnectDelay(attempt: number): number {
+  const wait = attempt < 12 ? Math.min(2000 * 2 ** attempt, 30_000) : 60_000
+  return wait * (1 + Math.random() / 4)
+}
 const MAX_MESSAGES = 50
 const MAX_SUBSCRIPTIONS = 5
 const STORAGE_KEY = 'v2_subscribed_lobbies'
@@ -44,6 +57,7 @@ const MOCK_USER_1: V2User = {
   countryCode: 'US',
   userTitle: { bgColor: '#1f1f24', border: '#37373f', color: '#f2f2f7', title: 'Training Partner' },
   lastKnownPings: [{ id: 'mock-opponent-2', ping: 92 }],
+  connectionQuality: { adapter: 'wired', issue: null, lossPercent: 0, jitterMs: 1 },
   knownAliases: ['TrainingBot', 'MockOpponent'],
   userProfilePic: '',
   gravEmail: '',
@@ -60,6 +74,7 @@ const MOCK_USER_2: V2User = {
   countryCode: 'JP',
   userTitle: { bgColor: '#1f1f24', border: '#37373f', color: '#f2f2f7', title: 'Training Rival' },
   lastKnownPings: [{ id: 'mock-opponent', ping: 92 }],
+  connectionQuality: { adapter: 'wifi', issue: 'loss', lossPercent: 3, jitterMs: 14 },
   knownAliases: ['PracticeBot', 'MockChallenger'],
   userProfilePic: '',
   gravEmail: '',
@@ -67,7 +82,7 @@ const MOCK_USER_2: V2User = {
   isRankQueued: false,
 }
 
-type MockLaunch = { opponent: V2User; gameName: string | null; playerSlot: 0 | 1; playerName?: string; mustRecord?: boolean }
+type MockLaunch = { opponent: V2User; gameName: string | null; playerSlot: 0 | 1; playerName?: string; mustRecord?: boolean; watchOnly?: boolean; relayed?: boolean }
 
 function getMockUser(uid: string): V2User | null {
   if (uid === MOCK_USER_1.uid) return MOCK_USER_1
@@ -113,12 +128,11 @@ function normalizeUser(data: any): V2User | null {
   return {
     uid: data.uid || data.id || 'unknown',
     userName: data.userName || data.name || data.uid || 'Unknown',
+    tag: typeof data.tag === 'string' ? data.tag : undefined,
     accountElo: typeof data.accountElo === 'number' ? data.accountElo : 1200,
     countryCode: typeof data.countryCode === 'string' ? data.countryCode : '',
     userTitle: data.userTitle,
-    // The roster only ever carries the backend's geo-distance estimate — real
-    // WebRTC measurements stay local to the measuring client and never get
-    // broadcast — so anything arriving here without an explicit tag is an estimate.
+    // What we measured ourselves never comes from here, so these are estimates.
     lastKnownPings: Array.isArray(data.lastKnownPings)
       ? data.lastKnownPings.map((p: any) => ({ ...p, source: p?.source ?? 'estimated' }))
       : [],
@@ -128,6 +142,9 @@ function normalizeUser(data: any): V2User | null {
     userEmail: data.userEmail || '',
     isRankQueued: data.isRankQueued === true,
     isAfk: data.isAfk === true,
+    isModerator: data.isModerator === true,
+    connectionQuality: parseConnectionQuality(data.connectionQuality),
+    pingRelay: typeof data.pingRelay === 'string' ? data.pingRelay : undefined,
     currentMatchId: typeof data.currentMatchId === 'string' && data.currentMatchId ? data.currentMatchId : undefined,
     winStreak: typeof data.winStreak === 'number' ? data.winStreak : undefined,
     longestWinStreak: typeof data.longestWinStreak === 'number' ? data.longestWinStreak : undefined,
@@ -175,10 +192,19 @@ function playMentionSound(muted: boolean) {
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
+type RankedPlayer = {
+  uid: string
+  userName: string
+  countryCode: string
+  accountElo: number
+  ping: number | null
+  connectionQuality?: ConnectionQuality
+}
+
 export type RankQueuePendingData = {
   matchId: string
-  playerA: { uid: string; userName: string; countryCode: string; accountElo: number; ping: number | null }
-  playerB: { uid: string; userName: string; countryCode: string; accountElo: number; ping: number | null }
+  playerA: RankedPlayer
+  playerB: RankedPlayer
   expiresAt: number
   isMock?: boolean
 }
@@ -205,9 +231,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
   const [isInMatch, setIsInMatch] = useState(false)
   const [isRankQueued, setIsRankQueued] = useState(false)
   const isRankQueuedRef = useRef(false)
-  const [selfPings, setSelfPings] = useState<Array<{ id: string; ping: number | string; isUnstable?: boolean; networkType?: string }>>([])
-  const [measuringUids, setMeasuringUids] = useState<ReadonlySet<string>>(new Set())
-  const [unreachableUids, setUnreachableUids] = useState<ReadonlySet<string>>(new Set())
   // Tournament viewer relay: tournamentId -> timestamp of the last change signal
   // received for it. useTournamentSocket watches this to know when to refetch.
   const [tournamentChangeSignals, setTournamentChangeSignals] = useState<Record<string, number>>({})
@@ -219,25 +242,23 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
 
   // Reconnect state
   const [reconnectTick, setReconnectTick] = useState(0)
+  /** The server has let us in, which comes a moment after connecting. */
+  const [isJoined, setIsJoined] = useState(false)
   const reconnectAttemptRef = useRef(0)
-  const reconnectStartRef = useRef<number | null>(null)
+  const [closeReason, setCloseReason] = useState<'server' | 'limited' | 'login'>('server')
+  const rateLimitToldRef = useRef(false)
   const joinRefusalsRef = useRef(0)
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const intentionalCloseRef = useRef(false)
-  const MAX_RECONNECT_MS = 5 * 60 * 1000
 
   // Stable refs for use inside async/socket callbacks
   const lobbyListRef = useRef<V2Lobby[]>([])
   const subscribedLobbyIdsRef = useRef(initialLobbies.current)
   const activeLobbyIdRef = useRef(DEFAULT_LOBBY_ID)
   const isInMatchRef = useRef(false)
-  // True while we're mid WebRTC handshake (offer/answer/candidates) but before a `match-start`.
-  const isHandshakeInProgressRef = useRef(false)
-  const peerConnectionRef = useRef<RTCPeerConnection | null>(null)
-  const opponentUidRef = useRef<string | null>(null)
-  const pendingOffersRef = useRef(new Map<string, { from: string; offer: RTCSessionDescriptionInit }>())
+  // Who we are about to play, from the challenge until `match-start`.
+  const challengedUidRef = useRef<string | null>(null)
+  const pendingChallengesRef = useRef(new Map<string, string>())
   const pendingByUserRef = useRef(new Map<string, string>())
-  const pendingCandidatesRef = useRef(new Map<string, RTCIceCandidateInit[]>())
   const sentMatchRequestRef = useRef(new Set<string>())
   const outgoingChallengeStatusMsgRef = useRef(new Map<string, string>())
   const rankQueuePendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -250,6 +271,18 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
   }, [])
   const codeMatch = useCodeMatch(sendOnSocket)
   const { handleCodeMessage, resetCode, connectionLost } = codeMatch
+  const relayLimitRef = useRef(() => {})
+  const { connect: connectRelay, finish: finishRelay, handleRelayMessage } = useMatchRelay(
+    sendOnSocket,
+    useCallback(() => relayLimitRef.current(), []),
+  )
+  const streams = useMatchStreams(sendOnSocket)
+  const { handlePingMessage, pings: selfPings, measuringUids, unreachableUids, measurePingNow, relayProblem } = usePings({
+    send: sendOnSocket, isJoined, isInMatch, myUid: user?.uid, lobbies: allLobbyUsers, activeLobbyId,
+  })
+  const { handleStreamMessage, matchStarted, mockMatchStarted, matchEnded, connectionLost: streamsLost } = streams
+
+  const { role, mute, ban, handleRightsMessage, resetRights } = useRights()
 
   // Match tracking for hyper_track_match file polling
   const activeMatchIdRef = useRef<string | null>(null)
@@ -259,58 +292,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
   // Keep refs in sync
   useEffect(() => { userRef.current = user }, [user])
   useEffect(() => { notifMutedRef.current = notifMuted }, [notifMuted])
-
-  // ── Ping measurement wiring ───────────────────────────────────────────────────
-
-  // Set up the callback once — updates lobby user pings when a measurement completes
-  useEffect(() => {
-    peerLatencyManager.onPingRecorded = (targetUid, ping, isUnstable, networkType) => {
-      const myUid = userRef.current?.uid
-      setSelfPings(prev => {
-        const filtered = prev.filter(p => p.id !== targetUid)
-        return [...filtered, { id: targetUid, ping, isUnstable, networkType, source: 'measured' as const }]
-      })
-      if (myUid) {
-        setAllLobbyUsers(prev => {
-          const next: Record<string, V2User[]> = {}
-          for (const [lid, users] of Object.entries(prev)) {
-            next[lid] = users.map(u => {
-              if (u.uid !== myUid) return u
-              const filteredPings = (u.lastKnownPings ?? []).filter(p => p.id !== targetUid)
-              return { ...u, lastKnownPings: [...filteredPings, { id: targetUid, ping, isUnstable, networkType, source: 'measured' as const }] }
-            })
-          }
-          allLobbyUsersRef.current = next
-          return next
-        })
-      }
-    }
-    peerLatencyManager.onMeasuringChanged = (uid, measuring) => {
-      setMeasuringUids(prev => {
-        const next = new Set(prev)
-        if (measuring) next.add(uid)
-        else next.delete(uid)
-        return next
-      })
-    }
-    peerLatencyManager.onReachabilityChanged = (uid, unreachable) => {
-      setUnreachableUids(prev => {
-        const next = new Set(prev)
-        if (unreachable) next.add(uid)
-        else next.delete(uid)
-        return next
-      })
-    }
-    return () => {
-      peerLatencyManager.onPingRecorded = undefined
-      peerLatencyManager.onMeasuringChanged = undefined
-      peerLatencyManager.onReachabilityChanged = undefined
-    }
-  }, [])
-
-  // Sync viewer, peers, and match status into the manager
-  useEffect(() => { peerLatencyManager.setViewer(user as any) }, [user])
-  useEffect(() => { peerLatencyManager.setInMatch(isInMatch) }, [isInMatch])
 
   // Persist subscribed lobbies and passwords to localStorage whenever they change
   useEffect(() => {
@@ -362,6 +343,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     setIsInMatch(val)
 
     if (!val) {
+      matchEnded()
       if (matchReportRef.current) matchReportRef.current.endedAt ??= Date.now()
       const socket = socketRef.current
       const currentUser = userRef.current
@@ -426,18 +408,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     }
   }, [])
 
-  const closePeerConnection = useCallback(() => {
-    isHandshakeInProgressRef.current = false
-    if (opponentUidRef.current) {
-      closeConnectionWithUser(opponentUidRef.current).catch(() => {})
-      opponentUidRef.current = null
-    }
-    if (peerConnectionRef.current) {
-      try { peerConnectionRef.current.close() } catch {}
-      peerConnectionRef.current = null
-    }
-  }, [])
-
   const addSystemMessage = useCallback((text: string) => {
     addMessageToLobby(activeLobbyIdRef.current, {
       id: `sys-${Date.now()}-${Math.random()}`,
@@ -474,21 +444,23 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     })
   }, [])
 
+  const removeMessage = useCallback((lobbyId: string, messageId: string) => {
+    const next = (allLobbyMessagesRef.current[lobbyId] ?? []).filter(m => m.id !== messageId)
+    allLobbyMessagesRef.current = { ...allLobbyMessagesRef.current, [lobbyId]: next }
+    setAllLobbyMessages(prev => ({ ...prev, [lobbyId]: next }))
+  }, [])
+
   // Decline every pending challenge except the one being accepted
   const declineAllPendingExcept = useCallback((exceptMessageId?: string) => {
-    const socket = socketRef.current
     const currentUser = userRef.current
-    for (const [msgId, { from }] of pendingOffersRef.current.entries()) {
+    for (const [msgId, from] of pendingChallengesRef.current.entries()) {
       if (msgId === exceptMessageId) continue
-      if (socket?.readyState === WebSocket.OPEN && currentUser?.uid) {
-        try { webrtcDeclineCall(socket, from, currentUser.uid) } catch {}
-      }
+      sendOnSocket({ type: 'challenge-decline', to: from })
       updateChallengeMessage(msgId, { challengeStatus: 'declined', challengeResponder: currentUser?.userName })
       pendingByUserRef.current.delete(from)
-      pendingCandidatesRef.current.delete(from)
-      pendingOffersRef.current.delete(msgId)
+      pendingChallengesRef.current.delete(msgId)
     }
-  }, [updateChallengeMessage])
+  }, [sendOnSocket, updateChallengeMessage])
 
   // Clear the rank queue pending state and its timer
   const clearRankQueuePending = useCallback(() => {
@@ -503,6 +475,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
 
   useEffect(() => {
     if (!user) {
+      resetRights()
       setStatus('disconnected')
       if (socketRef.current) {
         socketRef.current.close()
@@ -511,16 +484,11 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       return
     }
 
-    // Reset the intentional-close flag at the start of every new connection attempt.
-    // Without this, the cleanup from a prior attempt leaves the flag set to true,
-    // and the new socket's onclose bails out without scheduling another reconnect.
-    intentionalCloseRef.current = false
     setStatus('connecting')
     const url = SIGNAL_URL
     const socket = new WebSocket(url)
     socketRef.current = socket
 
-    peerLatencyManager.attachSocket(socket)
 
     const loginToken = auth.currentUser
       ?.getIdToken(joinRefusalsRef.current > 0)
@@ -541,13 +509,11 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
         clearTimeout(reconnectTimerRef.current)
         reconnectTimerRef.current = null
       }
-      // Clear stale WebRTC state from any previous session so a reconnected
-      // socket doesn't try to use dead offers/candidates from before the drop.
+      // Challenges from before the drop are gone on the server too.
       sentMatchRequestRef.current.clear()
-      pendingOffersRef.current.clear()
+      pendingChallengesRef.current.clear()
       pendingByUserRef.current.clear()
-      pendingCandidatesRef.current.clear()
-      isHandshakeInProgressRef.current = false
+      challengedUidRef.current = null
       outgoingChallengeStatusMsgRef.current.clear()
 
       // Mark any still-pending challenge UI messages as declined so they don't
@@ -567,10 +533,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       if (anyStale) {
         allLobbyMessagesRef.current = staleMessages
         setAllLobbyMessages(staleMessages)
-      }
-      if (peerConnectionRef.current) {
-        try { peerConnectionRef.current.close() } catch {}
-        peerConnectionRef.current = null
       }
       setStatus('connected')
       const primaryLobby = subscribedLobbyIdsRef.current[0] ?? DEFAULT_LOBBY_ID
@@ -599,40 +561,43 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       }
     }
 
-    socket.onerror = () => setStatus('error')
-    socket.onclose = () => {
-      if (socketRef.current === socket) {
-        socketRef.current = null
-        connectionLost()
-      }
+    socket.onerror = () => { if (socketRef.current === socket) setStatus('error') }
+    socket.onclose = ({ code }) => {
+      // Signing out and trying again replace the socket, and this one must not connect again then.
+      if (socketRef.current !== socket) return
+      socketRef.current = null
+      connectionLost()
+      streamsLost()
       setStatus('disconnected')
+      setIsJoined(false)
 
-      // Don't reconnect if the close was intentional (user logout / effect cleanup)
-      if (intentionalCloseRef.current || !userRef.current) {
-        intentionalCloseRef.current = false
+      if (!userRef.current) return
+      const isRefused = code === JOIN_REFUSED_CLOSE_CODE && joinRefusalsRef.current > 1
+      setCloseReason(code === RATE_LIMITED_CLOSE_CODE ? 'limited' : isRefused ? 'login' : 'server')
+
+      if (code === BANNED_CLOSE_CODE) {
+        reconnectAttemptRef.current = 0
         return
       }
 
-      // Start the 5-minute reconnect window on first failure
-      const now = Date.now()
-      if (reconnectStartRef.current === null) reconnectStartRef.current = now
-      const elapsed = now - reconnectStartRef.current
-
-      if (elapsed < MAX_RECONNECT_MS) {
-        const delay = Math.min(2000 * Math.pow(2, reconnectAttemptRef.current), 30_000)
-        reconnectAttemptRef.current++
+      if (code === RATE_LIMITED_CLOSE_CODE) {
+        reconnectAttemptRef.current = Math.max(1, reconnectAttemptRef.current)
+        if (!rateLimitToldRef.current) addSystemMessage(i18n.t('appV2.networkLimited'))
+        rateLimitToldRef.current = true
+        const delay = RATE_LIMITED_WAIT_MS * (1 + Math.random() / 4)
         reconnectTimerRef.current = setTimeout(() => setReconnectTick(t => t + 1), delay)
-      } else {
-        // 5 minutes elapsed — give up and reset so a future login starts fresh
-        reconnectStartRef.current = null
-        reconnectAttemptRef.current = 0
+        return
       }
+
+      const delay = isRefused ? REFUSED_WAIT_MS : reconnectDelay(reconnectAttemptRef.current)
+      reconnectAttemptRef.current++
+      reconnectTimerRef.current = setTimeout(() => setReconnectTick(t => t + 1), delay)
     }
 
     socket.onmessage = async (event: MessageEvent) => {
       try {
         const payload = JSON.parse(event.data as string)
-        if (!payload?.type || handleCodeMessage(payload)) return
+        if (!payload?.type || handleCodeMessage(payload) || handleStreamMessage(payload) || handleRightsMessage(payload) || handleRelayMessage(payload) || handlePingMessage(payload)) return
 
         const myUid = userRef.current?.uid
 
@@ -648,8 +613,9 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
 
           case 'connected-users': {
             reconnectAttemptRef.current = 0
-            reconnectStartRef.current = null
             joinRefusalsRef.current = 0
+            setIsJoined(true)
+            rateLimitToldRef.current = false
             if (!Array.isArray(payload.users)) break
             const targetLobby =
               typeof payload.lobbyId === 'string' && payload.lobbyId.trim()
@@ -675,6 +641,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
               text: messageText,
               timeStamp: typeof payload.timeStamp === 'number' ? payload.timeStamp : Date.now(),
               senderUid: sender.uid,
+              senderTag: typeof sender.tag === 'string' ? sender.tag : undefined,
               userName: sender.userName || sender.name || sender.uid || 'Unknown',
             })
             const currentUserName = userRef.current?.userName
@@ -683,6 +650,10 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
             }
             break
           }
+
+          case 'message-deleted':
+            removeMessage(payload.lobbyId, payload.messageId)
+            break
 
           case 'lobby-user-counts': {
             const rawLobbies = payload.updates ?? payload.lobbies
@@ -708,6 +679,10 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
             setLobbyList(nextList)
             break
           }
+
+          case 'rate-limited':
+            addSystemMessage(i18n.t(payload.action === 'new-lobby' ? 'appV2.tooManyLobbies' : 'stream.chatTooFast'))
+            break
 
           case 'error': {
             const errMsg = typeof payload.message === 'string' ? payload.message : 'An error occurred'
@@ -774,42 +749,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
             break
           }
 
-          case 'update-user-pinged': {
-            // This channel only ever carries the backend's geo-distance estimate —
-            // real measurements come from peerLatencyManager and never touch the socket.
-            const data = payload.data
-            if (!data || typeof data !== 'object') break
-            if (data.isNewPing) {
-              if (typeof data.id === 'string' || typeof data.id === 'number') {
-                const peerId = String(data.id)
-                setSelfPings(prev => {
-                  const filtered = prev.filter(p => p.id !== peerId)
-                  return [...filtered, { id: peerId, ping: data.ping ?? 0, isUnstable: Boolean(data.isUnstable), source: 'estimated' as const }]
-                })
-              }
-            } else if (Array.isArray(data.lastKnownPings)) {
-              // The backend silently omits any peer it can't geo-estimate this round
-              // (e.g. their geo lookup hasn't landed yet) — merge instead of replacing
-              // so a peer we already had a ping for doesn't regress to "unknown" just
-              // because this particular recomputation skipped them.
-              const freshPings = data.lastKnownPings.map((p: any) => ({ ...p, source: 'estimated' as const }))
-              const freshIds = new Set(freshPings.map((p: any) => p.id))
-              setSelfPings(prev => [...prev.filter(p => !freshIds.has(p.id)), ...freshPings])
-              const myUid = userRef.current?.uid
-              if (myUid) {
-                for (const [lid, users] of Object.entries(allLobbyUsersRef.current)) {
-                  const mine = users.find(u => u.uid === myUid)
-                  if (mine) {
-                    const carriedOver = (mine.lastKnownPings ?? []).filter((p: any) => !freshIds.has(p.id))
-                    const merged = [...carriedOver, ...freshPings]
-                    setLobbyUsersForId(lid, users.map(u => u.uid === myUid ? { ...u, lastKnownPings: merged } : u))
-                  }
-                }
-              }
-            }
-            break
-          }
-
           case 'rank-queue-pending': {
             const { matchId, playerA, playerB } = payload
             if (!matchId || !playerA || !playerB) break
@@ -844,25 +783,24 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
             )
             break
 
-          case 'webrtc-ping-offer': {
-            if (!myUid || !payload.from || !payload.offer) break
+          case 'challenge': {
+            if (!myUid || !payload.from) break
             // TODO: also decline if the challenger is spectating once spectating exists
             if (
               isInMatchRef.current ||
               isRankQueuedRef.current ||
-              isHandshakeInProgressRef.current ||
+              challengedUidRef.current !== null ||
               useSettingsStore.getState().isUserMuted(payload.from as string)
             ) {
-              try { socket.send(JSON.stringify({ type: 'webrtc-ping-decline', to: payload.from, from: myUid })) } catch {}
+              sendOnSocket({ type: 'challenge-decline', to: payload.from })
               break
             }
 
             const existingMsgId = pendingByUserRef.current.get(payload.from as string)
             const messageId = existingMsgId || `incoming-challenge-${payload.from}-${Date.now()}`
 
-            pendingOffersRef.current.set(messageId, { from: payload.from, offer: payload.offer })
+            pendingChallengesRef.current.set(messageId, payload.from as string)
             pendingByUserRef.current.set(payload.from as string, messageId)
-            pendingCandidatesRef.current.set(payload.from as string, [])
 
             let challengerName = String(payload.from)
             for (const users of Object.values(allLobbyUsersRef.current)) {
@@ -899,28 +837,10 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
             break
           }
 
-          case 'webrtc-ping-answer': {
-            if (!payload.from || !payload.answer) break
-            try {
-              if (peerConnectionRef.current) {
-                await peerConnectionRef.current.setRemoteDescription(
-                  new RTCSessionDescription(payload.answer as RTCSessionDescriptionInit)
-                )
-                opponentUidRef.current = payload.from as string
-
-                // Flush queued ICE candidates now that remote description is set
-                const queued = pendingCandidatesRef.current.get(payload.from as string) || []
-                for (const candidate of queued) {
-                  try { await peerConnectionRef.current.addIceCandidate(new RTCIceCandidate(candidate)) } catch {}
-                }
-                pendingCandidatesRef.current.delete(payload.from as string)
-              }
-            } catch (err) {
-              console.error('[v2] Failed to set remote description from answer:', err)
-            }
-
+          case 'challenge-accept': {
+            if (!payload.from) break
             // Update the "You challenged X" local feedback message (caller side)
-            // to confirm the opponent accepted by answering the offer.
+            // to confirm the opponent accepted.
             if (payload.from) {
               const fromUid = payload.from as string
               const msgId = outgoingChallengeStatusMsgRef.current.get(fromUid)
@@ -945,7 +865,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
               !isMockUserId(payload.from as string) &&
               !sentMatchRequestRef.current.has(payload.from as string)
             ) {
-              isHandshakeInProgressRef.current = true
+              challengedUidRef.current = payload.from
               socket.send(JSON.stringify({
                 type: 'request-match',
                 challengerId: requesterUid,
@@ -959,29 +879,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
             break
           }
 
-          case 'webrtc-ping-candidate': {
-            if (!payload.candidate || !payload.from) break
-            try {
-              const pc = peerConnectionRef.current
-              const knownOpponent = opponentUidRef.current === payload.from
-              const hasRemoteDesc = !!pc?.remoteDescription
-              if (pc && knownOpponent && hasRemoteDesc) {
-                await pc.addIceCandidate(
-                  new RTCIceCandidate(payload.candidate as RTCIceCandidateInit)
-                )
-              } else {
-                // Queue: remote description not yet set, or opponent not yet identified
-                const queued = pendingCandidatesRef.current.get(payload.from as string) || []
-                queued.push(payload.candidate as RTCIceCandidateInit)
-                pendingCandidatesRef.current.set(payload.from as string, queued)
-              }
-            } catch (err) {
-              console.error('[v2] Failed to add ICE candidate:', err)
-            }
-            break
-          }
-
-          case 'webrtc-ping-decline': {
+          case 'challenge-decline': {
             if (payload.from) {
               const fromUid = payload.from as string
               const msgId = outgoingChallengeStatusMsgRef.current.get(fromUid)
@@ -993,10 +891,30 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
                 })
                 outgoingChallengeStatusMsgRef.current.delete(fromUid)
               }
-              if (opponentUidRef.current === payload.from) closePeerConnection()
               sentMatchRequestRef.current.delete(payload.from as string)
-              isHandshakeInProgressRef.current = false
+              if (challengedUidRef.current === fromUid) challengedUidRef.current = null
               addSystemMessage('Challenge was declined.')
+            }
+            break
+          }
+
+          // Nobody answered in time, or the other player left.
+          case 'challenge-over': {
+            const otherUid = payload.with
+            if (typeof otherUid !== 'string') break
+            if (challengedUidRef.current === otherUid) challengedUidRef.current = null
+            sentMatchRequestRef.current.delete(otherUid)
+            const sentId = outgoingChallengeStatusMsgRef.current.get(otherUid)
+            if (sentId) {
+              const key = payload.reason === 'left' ? 'challengeLeft' : 'challengeUnanswered'
+              updateChallengeMessage(sentId, { text: i18n.t(`appV2.${key}`, { name: resolveUserNameForUid(otherUid) }) })
+              outgoingChallengeStatusMsgRef.current.delete(otherUid)
+            }
+            const receivedId = pendingByUserRef.current.get(otherUid)
+            if (receivedId) {
+              updateChallengeMessage(receivedId, { challengeStatus: 'expired' })
+              pendingChallengesRef.current.delete(receivedId)
+              pendingByUserRef.current.delete(otherUid)
             }
             break
           }
@@ -1010,16 +928,27 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
             resetCode()
             // Clear any pending ranked match popup now that the match is starting
             clearRankQueuePending()
-            isHandshakeInProgressRef.current = false
+            challengedUidRef.current = null
             activeMatchIdRef.current = matchId
             // Results need two accounts, so matches against guests are never uploaded.
             matchReportRef.current = hasGuest ? null : createMatchReport(matchId, start.ticket, start.gameName)
             setIsInMatchBoth(true, opponentUid)
+            matchStarted(matchId)
             try {
-              await startProxyMatch({ ...start, player: { uid: player.uid, name: player.userName || 'Player' } })
+              const relayPeer = start.isDirect ? undefined : await connectRelay(start)
+              const isOver = () => activeMatchIdRef.current !== matchId || !isInMatchRef.current
+              if (isOver()) break
+              await startProxyMatch({ ...start, relayPeer, player: { uid: player.uid, name: player.userName || 'Player' } })
+              finishRelay(matchId, true)
+              if (isOver()) void invoke('stop_proxy').catch(() => {})
             } catch (err) {
               console.error('[v2] Failed to start proxy match:', err)
-              isHandshakeInProgressRef.current = false
+              const isOwnFailure = start.isDirect || finishRelay(matchId)
+              if (!isOwnFailure || activeMatchIdRef.current !== matchId) break
+              if (!start.isDirect) addSystemMessage(i18n.t('appV2.relayFailed'))
+              // Back into the queue it would likely fail again.
+              wasRankedMatchRef.current = false
+              challengedUidRef.current = null
               sendOnSocket({ type: 'matchEnd', userUID: player.uid })
               setIsInMatchBoth(false)
             }
@@ -1030,27 +959,25 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
           case 'match-force-close': {
             if (!isInMatchRef.current) break
             if (payload.matchId && payload.matchId !== activeMatchIdRef.current) break
+            if (finishRelay(activeMatchIdRef.current)) addSystemMessage(i18n.t('appV2.opponentFailed'))
             setIsInMatchBoth(false)
-            closePeerConnection()
+            challengedUidRef.current = null
             break
           }
 
           case 'match-start-error': {
-            isHandshakeInProgressRef.current = false
+            challengedUidRef.current = null
             wasRankedMatchRef.current = false
             setIsInMatchBoth(false)
             if (typeof payload.opponentId === 'string') sentMatchRequestRef.current.delete(payload.opponentId)
             if (typeof payload.challengerId === 'string') sentMatchRequestRef.current.delete(payload.challengerId)
-            addSystemMessage('Match failed to start. Please try again.')
+            addSystemMessage(
+              String(payload.reason).startsWith('relay-')
+                ? i18n.t(`codeMatch.errors.${payload.reason}`)
+                : 'Match failed to start. Please try again.'
+            )
             break
           }
-
-          case 'peer-latency-offer':
-          case 'peer-latency-answer':
-          case 'peer-latency-candidate':
-          case 'peer-latency-decline':
-            peerLatencyManager.handleSignal(payload)
-            break
 
           case 'tournament-changed': {
             const tournamentId = payload.tournamentId
@@ -1069,16 +996,16 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     }
 
     return () => {
-      intentionalCloseRef.current = true
+      streamsLost()
       if (reconnectTimerRef.current) {
         clearTimeout(reconnectTimerRef.current)
         reconnectTimerRef.current = null
       }
       socket.close()
       if (socketRef.current === socket) socketRef.current = null
-      peerLatencyManager.attachSocket(null)
+      setIsJoined(false)
     }
-  }, [user?.uid, reconnectTick, setLobbyUsersForId, addMessageToLobby, setActiveLobbyIdBoth, setIsInMatchBoth, closePeerConnection, addSystemMessage, updateChallengeMessage, clearRankQueuePending, sendRankQueueJoin, resolveUserNameForUid])
+  }, [user?.uid, reconnectTick, setLobbyUsersForId, addMessageToLobby, setActiveLobbyIdBoth, setIsInMatchBoth, sendOnSocket, addSystemMessage, updateChallengeMessage, clearRankQueuePending, sendRankQueueJoin, resolveUserNameForUid, removeMessage, handleRightsMessage, resetRights, connectRelay, finishRelay, handleRelayMessage])
 
   // ── Mock challenge interval (debug lobby only) ────────────────────────────
 
@@ -1125,10 +1052,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
         const line = MOCK_CHALLENGE_LINES[Math.floor(Math.random() * MOCK_CHALLENGE_LINES.length)]
         const messageId = `mock-challenge-${mockUser.uid}-${now}`
 
-        pendingOffersRef.current.set(messageId, {
-          from: mockUser.uid,
-          offer: {} as RTCSessionDescriptionInit,
-        })
+        pendingChallengesRef.current.set(messageId, mockUser.uid)
         pendingByUserRef.current.set(mockUser.uid, messageId)
 
         playChallengeSound(notifMutedRef.current)
@@ -1178,11 +1102,16 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       }
       // The server refuses to re-queue a player it still considers in a match, so matchEnd goes first.
       setIsInMatchBoth(false)
-      closePeerConnection()
+      challengedUidRef.current = null
     }
 
     return onMatchEnd(handleEnd)
-  }, [setIsInMatchBoth, closePeerConnection])
+  }, [setIsInMatchBoth])
+
+  relayLimitRef.current = () => addSystemMessage(i18n.t('appV2.relayEnding'))
+  useEffect(() => onMatchRelayLost((matchId) => {
+    if (isInMatchRef.current && matchId === activeMatchIdRef.current) addSystemMessage(i18n.t('appV2.relayLost'))
+  }), [addSystemMessage])
 
   // ── Public API ────────────────────────────────────────────────────────────────
 
@@ -1219,6 +1148,11 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       return true
     } catch { return false }
   }, [])
+
+  /** Only works for owners and moderators. */
+  const deleteMessage = useCallback((messageId: string) => {
+    sendOnSocket({ type: 'delete-message', lobbyId: activeLobbyIdRef.current, messageId })
+  }, [sendOnSocket])
 
   const subscribeLobby = useCallback((lobbyId: string, pass?: string): boolean => {
     const socket = socketRef.current
@@ -1278,14 +1212,16 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     } catch { return false }
   }, [])
 
+  const relayTest = useRelayTest(addSystemMessage)
+
   /** Saved by the server for the developer's account only. For everyone else it's just a local match. */
-  const launchMockMatch = useCallback(async ({ opponent, gameName, playerSlot, playerName, mustRecord = false }: MockLaunch): Promise<void> => {
-    const pendingId = `mock-${Date.now()}`
+  const launchMockMatch = useCallback(async ({ opponent, gameName, playerSlot, playerName, mustRecord = false, watchOnly = false, relayed = false }: MockLaunch): Promise<void> => {
+    const pendingId = crypto.randomUUID()
     activeMatchIdRef.current = pendingId
     matchReportRef.current = null
     setIsInMatchBoth(true, opponent.uid)
     try {
-      const saved = await api.startMockMatch(auth, { gameName, playerSlot, playerName: playerName ?? userRef.current?.userName ?? 'Player' })
+      const saved = watchOnly || relayed ? null : await api.startMockMatch(auth, { gameName, playerSlot, playerName: playerName ?? userRef.current?.userName ?? 'Player' })
       if (activeMatchIdRef.current !== pendingId || !isInMatchRef.current) return
       if (mustRecord && !saved?.replay) {
         throw new Error(saved ? 'the replay appliance is not running on the server' : 'the server did not accept the match')
@@ -1296,13 +1232,17 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
         matchReportRef.current = createMatchReport(matchId, saved.ticket, gameName ?? undefined)
         addSystemMessage(`Saving this match to your history ${saved.replay ? 'and recording a replay' : 'without a replay'}.`)
       }
-      await startMockMatch({ matchId, playerName, opponentName: opponent.userName, gameName, playerSlot, replay: saved?.replay })
+      const relayPorts = relayed ? await relayTest.start(matchId) : undefined
+      if (activeMatchIdRef.current !== matchId || !isInMatchRef.current) return relayTest.stop()
+      mockMatchStarted(matchId, watchOnly ? `${playerName} vs ${opponent.userName}` : undefined)
+      await startMockMatch({ matchId, playerName, opponentName: opponent.userName, gameName, playerSlot, replay: saved?.replay, relayPorts })
     } catch (err) {
+      relayTest.stop()
       console.error('[v2] Failed to start mock match:', err)
       addSystemMessage(`Could not start the mock match: ${err instanceof Error ? err.message : String(err)}.`)
       setIsInMatchBoth(false)
     }
-  }, [addSystemMessage, setIsInMatchBoth])
+  }, [addSystemMessage, mockMatchStarted, relayTest.start, relayTest.stop, setIsInMatchBoth])
 
   const sendChallenge = useCallback(async (targetUid: string): Promise<void> => {
     const currentUser = userRef.current
@@ -1329,40 +1269,24 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       return
     }
 
-    const socket = socketRef.current
-    if (!socket || socket.readyState !== WebSocket.OPEN) return
-    closePeerConnection()
     sentMatchRequestRef.current.delete(targetUid)
-    isHandshakeInProgressRef.current = true
-
-    try {
-      const peer = await initWebRTC(currentUser.uid, targetUid, socket)
-      peerConnectionRef.current = peer
-      opponentUidRef.current = targetUid
-      await startCall(peer, socket, targetUid, currentUser.uid, true, activeLobbyIdRef.current)
-    } catch (err) {
-      console.error('[v2] Failed to initiate challenge:', err)
-      isHandshakeInProgressRef.current = false
-      closePeerConnection()
-    }
-  }, [launchMockMatch, closePeerConnection, addMessageToLobby, resolveUserNameForUid])
+    if (sendOnSocket({ type: 'challenge', to: targetUid, lobbyId: activeLobbyIdRef.current })) challengedUidRef.current = targetUid
+  }, [launchMockMatch, sendOnSocket, addMessageToLobby, resolveUserNameForUid])
 
   const acceptChallenge = useCallback(async (messageId: string): Promise<void> => {
     const currentUser = userRef.current
     if (!currentUser?.uid || isInMatchRef.current) return
 
-    const pendingOffer = pendingOffersRef.current.get(messageId)
-    if (!pendingOffer) {
-      addSystemMessage('Could not accept challenge (offer missing). Ask them to re-challenge.')
+    const from = pendingChallengesRef.current.get(messageId)
+    if (!from) {
+      addSystemMessage('Could not accept challenge (it has expired). Ask them to re-challenge.')
       updateChallengeMessage(messageId, { challengeStatus: 'declined', challengeResponder: currentUser.userName })
       return
     }
-    const { from, offer } = pendingOffer
 
     if (isMockUserId(from)) {
-      pendingOffersRef.current.delete(messageId)
+      pendingChallengesRef.current.delete(messageId)
       pendingByUserRef.current.delete(from)
-      pendingCandidatesRef.current.delete(from)
       const gameName = lobbyListRef.current.find(l => l.name === activeLobbyIdRef.current)?.gameName ?? null
       await launchMockMatch({ opponent: getMockUser(from) ?? MOCK_USER_1, gameName, playerSlot: 1 })
       return
@@ -1372,15 +1296,14 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     if (!socket || socket.readyState !== WebSocket.OPEN) {
       addSystemMessage('Could not accept challenge (not connected).')
       updateChallengeMessage(messageId, { challengeStatus: 'declined', challengeResponder: currentUser.userName })
-      pendingOffersRef.current.delete(messageId)
+      pendingChallengesRef.current.delete(messageId)
       pendingByUserRef.current.delete(from)
-      pendingCandidatesRef.current.delete(from)
       return
     }
 
     declineAllPendingExcept(messageId)
     updateChallengeMessage(messageId, { challengeStatus: 'accepted', challengeResponder: currentUser.userName })
-    isHandshakeInProgressRef.current = true
+    challengedUidRef.current = from
 
     if (isRankQueuedRef.current) {
       isRankQueuedRef.current = false
@@ -1397,63 +1320,26 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
       }
     }
 
-    if (peerConnectionRef.current) {
-      try { peerConnectionRef.current.close() } catch {}
-      peerConnectionRef.current = null
-    }
-
-    try {
-      const peer = await initWebRTC(currentUser.uid, from, socket)
-      peerConnectionRef.current = peer
-      opponentUidRef.current = from
-
-      await peer.setRemoteDescription(new RTCSessionDescription(offer))
-
-      const queued = pendingCandidatesRef.current.get(from) || []
-      for (const candidate of queued) {
-        try { await peer.addIceCandidate(new RTCIceCandidate(candidate)) } catch {}
-      }
-      pendingCandidatesRef.current.delete(from)
-
-      await answerCall(peer, socket, from, currentUser.uid)
-    } catch (err) {
-      console.error('[v2] Failed to accept challenge:', err)
-      isHandshakeInProgressRef.current = false
-      closePeerConnection()
-      if (socket.readyState === WebSocket.OPEN && currentUser.uid) {
-        try { await webrtcDeclineCall(socket, from, currentUser.uid) } catch {}
-      }
-    } finally {
-      pendingOffersRef.current.delete(messageId)
-      pendingByUserRef.current.delete(from)
-      pendingCandidatesRef.current.delete(from)
-    }
-  }, [launchMockMatch, closePeerConnection, updateChallengeMessage, declineAllPendingExcept, addSystemMessage, clearRankQueuePending])
+    sendOnSocket({ type: 'challenge-accept', to: from })
+    pendingChallengesRef.current.delete(messageId)
+    pendingByUserRef.current.delete(from)
+  }, [launchMockMatch, sendOnSocket, updateChallengeMessage, declineAllPendingExcept, addSystemMessage, clearRankQueuePending])
 
   const declineChallenge = useCallback(async (messageId: string): Promise<void> => {
     const currentUser = userRef.current
-    const pendingOffer = pendingOffersRef.current.get(messageId)
+    const from = pendingChallengesRef.current.get(messageId)
     updateChallengeMessage(messageId, { challengeStatus: 'declined', challengeResponder: currentUser?.userName })
 
-    if (!pendingOffer) return
-    const { from } = pendingOffer
-    const socket = socketRef.current
-
-    if (socket?.readyState === WebSocket.OPEN && currentUser?.uid) {
-      try { await webrtcDeclineCall(socket, from, currentUser.uid) } catch (err) {
-        console.error('[v2] Failed to send decline:', err)
-      }
-    }
-
-    pendingOffersRef.current.delete(messageId)
+    if (!from) return
+    sendOnSocket({ type: 'challenge-decline', to: from })
+    pendingChallengesRef.current.delete(messageId)
     pendingByUserRef.current.delete(from)
-    pendingCandidatesRef.current.delete(from)
-  }, [updateChallengeMessage])
+  }, [sendOnSocket, updateChallengeMessage])
 
   const markMatchEnded = useCallback(() => {
     setIsInMatchBoth(false)
-    closePeerConnection()
-  }, [setIsInMatchBoth, closePeerConnection])
+    challengedUidRef.current = null
+  }, [setIsInMatchBoth])
 
   const mockRankTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -1503,7 +1389,7 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
         setRankQueuePending({
           matchId: mockMatchId,
           playerA: { uid: myUser.uid, userName: myUser.userName, countryCode: myUser.countryCode, accountElo: myUser.accountElo, ping: 46 },
-          playerB: { uid: mockUser.uid, userName: mockUser.userName, countryCode: mockUser.countryCode, accountElo: mockUser.accountElo, ping: 46 },
+          playerB: { uid: mockUser.uid, userName: mockUser.userName, countryCode: mockUser.countryCode, accountElo: mockUser.accountElo, ping: 46, connectionQuality: mockUser.connectionQuality },
           expiresAt: Date.now() + 30_000,
           isMock: true,
         })
@@ -1604,11 +1490,6 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
   const lobbyUsers = allLobbyUsers[activeLobbyId] ?? []
   const messages = allLobbyMessages[activeLobbyId] ?? []
 
-  // Keep peerLatencyManager peers in sync with the active lobby
-  useEffect(() => {
-    peerLatencyManager.setPeers(lobbyUsers as any)
-  }, [lobbyUsers])
-
   useEffect(() => {
     if (!isTauriEnv()) return
 
@@ -1653,11 +1534,10 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     }
   }, [userRef.current?.uid])
 
-  const isReconnecting = status === 'disconnected' && reconnectAttemptRef.current > 0
+  const retryConnection = useCallback(() => setReconnectTick((tick) => tick + 1), [])
+  const connectionProblem = useConnectionProblem(!!user, isJoined, closeReason, retryConnection)
 
-  const measurePingNow = useCallback((uid: string) => {
-    peerLatencyManager.triggerMeasureNow(uid)
-  }, [])
+  const isReconnecting = status === 'disconnected' && reconnectAttemptRef.current > 0
 
   // Dev/test tool (debug lobby only, see LobbyPage's gating): launches a full spectating
   // pipeline — two local bot processes playing each other plus a third watching them via the
@@ -1676,6 +1556,22 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
   const recordMockReplay = useCallback(async (): Promise<void> => {
     if (activeLobbyIdRef.current.trim().toLowerCase() !== 'debug' || isInMatchRef.current) return
     await launchMockMatch({ opponent: MOCK_USER_2, playerName: MOCK_USER_1.userName, gameName: DEFAULT_GAME_ROM, playerSlot: 0, mustRecord: true })
+  }, [launchMockMatch])
+
+  /** Two local bots play each other and the match is streamed back through the server. Nothing is saved. */
+  const watchMockMatch = useCallback(async (): Promise<void> => {
+    if (activeLobbyIdRef.current.trim().toLowerCase() !== 'debug' || isInMatchRef.current) return
+    if (!streams.serverReady) {
+      addSystemMessage('Could not start the live match: streaming is not running on the server.')
+      return
+    }
+    await launchMockMatch({ opponent: MOCK_USER_2, playerName: MOCK_USER_1.userName, gameName: DEFAULT_GAME_ROM, playerSlot: 0, watchOnly: true })
+  }, [addSystemMessage, launchMockMatch, streams.serverReady])
+
+  /** Two local bots play each other through Cloudflare's relay. Nothing is saved. */
+  const playRelayedMockMatch = useCallback(async (): Promise<void> => {
+    if (activeLobbyIdRef.current.trim().toLowerCase() !== 'debug' || isInMatchRef.current) return
+    await launchMockMatch({ opponent: MOCK_USER_2, playerName: MOCK_USER_1.userName, gameName: DEFAULT_GAME_ROM, playerSlot: 0, relayed: true })
   }, [launchMockMatch])
 
   return {
@@ -1718,6 +1614,16 @@ export function useWebSocket(user: V2User | null, notifMuted = false) {
     sendTournamentUnsubscribe,
     startMockSpectateTest,
     recordMockReplay,
+    watchMockMatch,
+    playRelayedMockMatch,
     codeMatch,
+    streams,
+    role,
+    mute,
+    ban,
+    deleteMessage,
+    retryConnection,
+    connectionProblem,
+    relayProblem,
   }
 }

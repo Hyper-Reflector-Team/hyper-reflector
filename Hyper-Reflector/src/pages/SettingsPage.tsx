@@ -189,6 +189,10 @@ export function SettingsPage({ onLogout }: SettingsPageProps = {}) {
   const setRankQueueGame = useSettingsStore((s) => s.setRankQueueGame);
   const labMusicMuted = useSettingsStore((s) => s.labMusicMuted);
   const setLabMusicMuted = useSettingsStore((s) => s.setLabMusicMuted);
+  const streamMatches = useSettingsStore((s) => s.streamMatches);
+  const setStreamMatches = useSettingsStore((s) => s.setStreamMatches);
+  const allowOpponentStream = useSettingsStore((s) => s.allowOpponentStream);
+  const setAllowOpponentStream = useSettingsStore((s) => s.setAllowOpponentStream);
 
   const theme = useTheme();
   const { themeId, setThemeId, setOverride } = useUiTheme();
@@ -280,6 +284,23 @@ export function SettingsPage({ onLogout }: SettingsPageProps = {}) {
           options={GAMES.map((g) => ({ value: g.rom, label: g.name }))}
           onChange={setRankQueueGame}
         />
+      </Section>
+
+      <Section title={t("settingsPage.streaming")}>
+        <Setting label={t("settingsPage.streamMatches")} hint={t("settingsPage.streamMatchesHint")}>
+          <Switch label={t("settingsPage.streamMatches")} checked={streamMatches} onChange={setStreamMatches} />
+        </Setting>
+        <Setting
+          label={t("settingsPage.allowOpponentStream")}
+          hint={t(streamMatches ? "settingsPage.allowOpponentStreamImplied" : "settingsPage.allowOpponentStreamHint")}
+        >
+          <Switch
+            label={t("settingsPage.allowOpponentStream")}
+            checked={streamMatches || allowOpponentStream}
+            disabled={streamMatches}
+            onChange={setAllowOpponentStream}
+          />
+        </Setting>
       </Section>
 
       <Section title={t("settingsPage.files")}>

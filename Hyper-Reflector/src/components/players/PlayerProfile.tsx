@@ -6,7 +6,9 @@ import api from "../../external-api/requests";
 import { validateName } from "../../utils/validation";
 import { auth } from "../../utils/firebase";
 import type { V2User, TournamentHistoryEntry, UserTitleData } from "../../types";
+import { AdapterIcon, UnstableMark } from "../ConnectionMarks";
 import { CountryFlag } from "../CountryFlag";
+import { PlayerTag } from "../PlayerTag";
 import { UserTitle } from "../UserTitle";
 import { MatchReplay, type ReplayFrame } from "../MatchReplay";
 import { MatchCard } from "../profile/MatchCard";
@@ -14,6 +16,8 @@ import type { PlayerMatch, PlayerStats, ProfileData } from "../profile/types";
 import { useMatchDetails } from "../profile/useMatchDetails";
 import { SuperArtDonut, SuperArtLegend } from "../stats/SuperArtDonut";
 import { PLAYERS_PAGE_WIDTH } from "./pageWidth";
+import { ModBadge } from "../moderation/ModBadge";
+import { StaffControls } from "../moderation/StaffControls";
 import { readPositionReplayFile } from "../../utils/matchFiles";
 import {
   Avatar, Badge, Button, ErrorText, Field, Grid, Heading, Input, ListButton, Page, Panel, Row, Section, Spinner,
@@ -27,6 +31,8 @@ const SHOW_POSITION_REPLAY_PROTOTYPE = false;
 type PlayerProfileProps = {
   profileUid: string;
   currentUser: V2User | null;
+  /** The same player in a lobby, if they're online. */
+  online?: V2User;
   /** Leave out when there is nothing to go back to. */
   onBack?: () => void;
   onUserUpdated?: (updated: Partial<V2User>) => void;
@@ -36,6 +42,7 @@ type PlayerProfileProps = {
 export function PlayerProfile({
   profileUid,
   currentUser,
+  online,
   onBack,
   onUserUpdated,
   onNavigateToProfile,
@@ -445,7 +452,11 @@ export function PlayerProfile({
                 <Stack grow gap="xs" align="start">
                   <Row wrap>
                     <Heading as="h1">{profile.userName}</Heading>
+                    <PlayerTag tag={profile.tag} size="sm" />
                     <CountryFlag code={profile.countryCode} />
+                    <ModBadge show={profile.isModerator} />
+                    <AdapterIcon quality={online?.connectionQuality} size={16} />
+                    <UnstableMark quality={online?.connectionQuality} size={14} />
                     {isSelf && <Text size="sm" tone="muted">{t("playerProfilePage.you")}</Text>}
                   </Row>
                   <UserTitle title={profile.userTitle} size="sm" />
@@ -479,6 +490,7 @@ export function PlayerProfile({
                 </Stack>
                 {editPanel}
               </Row>
+              <StaffControls key={profileUid} uid={profileUid} profile={profile} onChanged={() => void loadProfile()} />
               <Grid columns="repeat(4, 1fr)">
                 <StatCard label={t("playerProfilePage.totalGames")} value={winStats.totalGames} />
                 <StatCard label={t("playerProfilePage.wins")} value={winStats.totalWins} />

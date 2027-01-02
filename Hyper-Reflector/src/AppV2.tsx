@@ -1,4 +1,3 @@
-import "./styles.css";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { onAuthStateChanged } from "firebase/auth";
@@ -6,6 +5,10 @@ import { AppLayout } from "./components/shell/AppLayout";
 import { MainMenu, type Page } from "./components/shell/MainMenu";
 import { MenuButton } from "./components/shell/MenuButton";
 import { NotificationsMenu } from "./components/shell/NotificationsMenu";
+import { BannedScreen } from "./components/moderation/BannedScreen";
+import { OwnStreamBar } from "./components/stream/OwnStreamBar";
+import { ConnectionNotices } from "./components/shell/ConnectionNotices";
+import { useStreamWindowSync } from "./hooks/useStreamWindowSync";
 import { RankedMatchPopup } from "./components/shell/RankedMatchPopup";
 import { LobbySidebar } from "./components/lobby/LobbySidebar";
 import { Centered, Row, StatusDot, Text, TiledBackground, UiProvider, type Tone } from "./ui";
@@ -21,9 +24,10 @@ import { TournamentPage } from "./pages/TournamentPage";
 import { PlayersPage, type PlayersView } from "./pages/PlayersPage";
 import { LobbySelector } from "./components/LobbySelector";
 import { useWebSocket } from "./hooks/useWebSocket";
-import { auth } from "./utils/firebase";
-import api from "./external-api/requests";
-import { useUserStore, useSettingsStore } from "./state/store";
+import { isStaff } from "./moderation/types";
+import { auth, logout } from "./utils/firebase";
+import { loadProfile, placeholderUser, rememberUser } from "./utils/signedInUser";
+import { useSettingsStore } from "./state/store";
 import {
   ensureDefaultChallengeSound,
   ensureDefaultMentionSound,
@@ -40,27 +44,9 @@ const STATUS_TONE: Record<ConnectionStatus, Tone> = {
   error: "bad",
 };
 
-type AuthState = "loading" | "unauthenticated" | "authenticated";
+const PROFILE_RETRY_MS = 30_000;
 
-function mapToV2User(data: any, fallbackEmail?: string | null): V2User {
-  return {
-    uid: data.uid || "",
-    userName: data.userName || "Player",
-    accountElo: typeof data.accountElo === "number" ? data.accountElo : 1200,
-    countryCode: data.countryCode || "",
-    userTitle: data.userTitle,
-    lastKnownPings: Array.isArray(data.lastKnownPings)
-      ? data.lastKnownPings
-      : [],
-    knownAliases: Array.isArray(data.knownAliases) ? data.knownAliases : [],
-    userProfilePic: data.userProfilePic || "",
-    gravEmail: data.gravEmail || "",
-    userEmail: data.userEmail || fallbackEmail || "",
-    isRankQueued: false,
-    winStreak: typeof data.winStreak === "number" ? data.winStreak : undefined,
-    longestWinStreak: typeof data.longestWinStreak === "number" ? data.longestWinStreak : undefined,
-  };
-}
+type AuthState = "loading" | "unauthenticated" | "authenticated";
 
 function AppV2Inner() {
   const { t } = useTranslation();
@@ -68,6 +54,11 @@ function AppV2Inner() {
   const [authState, setAuthState] = useState<AuthState>("loading");
   const [authView, setAuthView] = useState<"login" | "signup" | "guest" | "offline">("login");
   const [user, setUser] = useState<V2User | null>(null);
+  const [hasProfile, setHasProfile] = useState(false);
+  const showUser = (shown: V2User) => {
+    setUser(shown);
+    rememberUser(shown);
+  };
   const [page, setPage] = useState<Page>("lobby");
   const [playersView, setPlayersView] = useState<PlayersView>("rankings");
   /** Someone else's profile, and the page to go back to. */
@@ -84,6 +75,7 @@ function AppV2Inner() {
     status,
     isReconnecting,
     lobbyUsers,
+    allLobbyUsers,
     messages,
     allLobbyMessages,
     subscribedLobbyIds,
@@ -117,8 +109,25 @@ function AppV2Inner() {
     clearLobbyJoinError,
     startMockSpectateTest,
     recordMockReplay,
+    watchMockMatch,
+    playRelayedMockMatch,
     codeMatch,
+    streams,
+    role,
+    mute,
+    ban,
+    deleteMessage,
+    retryConnection,
+    connectionProblem,
+    relayProblem,
   } = useWebSocket(user, notifMuted);
+  useStreamWindowSync(streams, user, mute);
+
+  const isBanned = !!ban;
+  const { leave: stopWatching } = streams.watch;
+  useEffect(() => {
+    if (isBanned) stopWatching();
+  }, [isBanned, stopWatching]);
 
   // Ensure bundled default sound paths are populated (especially after reset).
   useEffect(() => {
@@ -143,86 +152,36 @@ function AppV2Inner() {
         return;
       }
 
-      try {
-        await api.addLoggedInUser(auth);
-        const userData = await api.getUserByAuth(auth);
-
-        const FALLBACK_TITLE = {
-          bgColor: "#1f1f24",
-          border: "#37373f",
-          color: "#f2f2f7",
-          title: "Contender",
-        };
-
-        if (userData && userData.uid) {
-          const v2User = mapToV2User(userData, firebaseUser.email);
-          setUser(v2User);
-          useUserStore.getState().setGlobalUser({
-            uid: v2User.uid,
-            userName: v2User.userName,
-            accountElo: v2User.accountElo,
-            countryCode: v2User.countryCode,
-            gravEmail: v2User.gravEmail,
-            knownAliases: v2User.knownAliases,
-            userEmail: v2User.userEmail,
-            userProfilePic: v2User.userProfilePic,
-            userTitle: v2User.userTitle ?? FALLBACK_TITLE,
-            lastKnownPings: v2User.lastKnownPings,
-            role: "user",
-            winStreak: 0,
-            rpsElo: 1200,
-            sidePreferences: {},
-          });
-        } else {
-          throw new Error("Empty profile from backend");
-        }
-      } catch (err) {
-        console.warn("[v2] Backend unavailable, using Firebase identity", err);
-        const FALLBACK_TITLE = {
-          bgColor: "#1f1f24",
-          border: "#37373f",
-          color: "#f2f2f7",
-          title: "Contender",
-        };
-        const pendingName = sessionStorage.getItem("v2_pending_display_name");
-        const fallbackUser: V2User = {
-          uid: firebaseUser.uid,
-          userName:
-            pendingName ||
-            firebaseUser.displayName ||
-            firebaseUser.email?.split("@")[0] ||
-            "Player",
-          accountElo: 1200,
-          countryCode: "",
-          lastKnownPings: [],
-          knownAliases: [],
-          userProfilePic: "",
-          gravEmail: "",
-          userEmail: firebaseUser.email || "",
-          isRankQueued: false,
-        };
-        setUser(fallbackUser);
-        useUserStore.getState().setGlobalUser({
-          uid: fallbackUser.uid,
-          userName: fallbackUser.userName,
-          accountElo: fallbackUser.accountElo,
-          countryCode: fallbackUser.countryCode,
-          gravEmail: fallbackUser.gravEmail,
-          knownAliases: fallbackUser.knownAliases,
-          userEmail: fallbackUser.userEmail,
-          userProfilePic: fallbackUser.userProfilePic,
-          userTitle: FALLBACK_TITLE,
-          lastKnownPings: [],
-          role: "user",
-          winStreak: 0,
-          rpsElo: 1200,
-          sidePreferences: {},
-        });
-      } finally {
-        setAuthState("authenticated");
-      }
+      const profile = await loadProfile(firebaseUser);
+      if (!profile) console.warn("[v2] Could not load the profile, using a placeholder");
+      setHasProfile(!!profile);
+      showUser(profile ?? placeholderUser(firebaseUser));
+      setAuthState("authenticated");
     });
   }, []);
+
+  // The app started without the server, so the real profile comes later.
+  const needsProfile = !!user && !hasProfile && status === "connected";
+  useEffect(() => {
+    if (!needsProfile) return;
+    let isOver = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const load = async () => {
+      const profile = auth.currentUser && (await loadProfile(auth.currentUser));
+      if (isOver) return;
+      if (!profile) {
+        timer = setTimeout(load, PROFILE_RETRY_MS);
+        return;
+      }
+      setHasProfile(true);
+      showUser(profile);
+    };
+    void load();
+    return () => {
+      isOver = true;
+      clearTimeout(timer);
+    };
+  }, [needsProfile]);
 
   const handleLogout = () => {
     setUser(null);
@@ -290,10 +249,13 @@ function AppV2Inner() {
       }
     : null;
 
+  const onlineUsers = Object.values(allLobbyUsers).flat();
   const isOffline = status === "disconnected" || status === "error";
   const connectionLabel = !isOffline
     ? t(`header.status.${status}`)
     : isReconnecting ? t("appV2.reconnecting") : t("appV2.disconnected");
+  const problem = connectionProblem ?? relayProblem;
+  const matchesOffReason = problem ? t(`notices.${problem}`) : undefined;
   const challengeNotifications = Object.values(allLobbyMessages)
     .flat()
     .filter((m) => m.role === "challenge" && m.challengeOpponentId === effectiveUser?.uid);
@@ -324,8 +286,18 @@ function AppV2Inner() {
         </>
       )}
 
-      {authState === "authenticated" && (
+      {authState === "authenticated" && ban && (
+        <BannedScreen ban={ban} onRetry={retryConnection} onSignOut={() => void logout().then(handleLogout)} />
+      )}
+
+      {authState === "authenticated" && !ban && (
         <AppLayout
+          notice={
+            <>
+              <ConnectionNotices connection={connectionProblem} relay={relayProblem} onRetry={retryConnection} />
+              <OwnStreamBar streams={streams} />
+            </>
+          }
           menu={
             <MainMenu currentPage={page} onNavigate={handleNavigate}>
               <Row role="status" title={connectionLabel}>
@@ -341,6 +313,8 @@ function AppV2Inner() {
                 <>
                   <NotificationsMenu
                     notifications={challengeNotifications}
+                    users={onlineUsers}
+                    currentUser={effectiveUser}
                     muted={notifMuted}
                     isAfk={isAfk}
                     onAccept={handleAcceptChallenge}
@@ -371,6 +345,7 @@ function AppV2Inner() {
               rankQueueGame={getGameName(rankQueueGame)}
               isRankQueued={isRankQueued}
               isInMatch={isInMatch}
+              matchesOffReason={isDebugLobby ? undefined : matchesOffReason}
               onToggleRankQueued={handleSetIsRankQueued}
             />
           }
@@ -389,17 +364,25 @@ function AppV2Inner() {
               onViewProfile={handleViewProfile}
               onChallenge={handleChallenge}
               challengeDisabled={isInMatch || isRankQueued}
+              matchesOffReason={matchesOffReason}
               onAcceptChallenge={handleAcceptChallenge}
               onDeclineChallenge={handleDeclineChallenge}
               measuringUids={measuringUids}
               unreachableUids={unreachableUids}
               onMeasurePing={measurePingNow}
+              liveMatches={streams.liveMatches}
+              onWatchMatch={isInMatch ? undefined : streams.watch.watch}
+              onWatchMock={isDebugLobby && !isInMatch ? () => void watchMockMatch() : undefined}
               onSpectateMatch={isDebugLobby ? handleSpectateMatch : undefined}
               onRecordMatch={isDebugLobby ? () => void recordMockReplay() : undefined}
+              onRelayMatch={isDebugLobby && !isInMatch ? () => void playRelayedMockMatch() : undefined}
+              role={role}
+              mute={mute}
+              onDeleteMessage={deleteMessage}
             />
           )}
           {page === "code" && <CodeMatchPage codeMatch={codeMatch} isInMatch={isInMatch} />}
-          {page === "lab" && <LabPage />}
+          {page === "lab" && <LabPage pings={selfPings} users={onlineUsers} />}
           {page === "settings" && (
             <SettingsPage
               onLogout={handleLogout}
@@ -408,7 +391,9 @@ function AppV2Inner() {
           {page === "players" && user && (
             <PlayersPage
               currentUser={user}
+              onlineUsers={onlineUsers}
               view={playersView}
+              isStaff={isStaff(role)}
               profileUid={viewedProfile?.uid ?? null}
               onChangeView={showPlayers}
               onOpenProfile={handleViewProfile}

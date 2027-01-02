@@ -12,11 +12,14 @@ use tauri_plugin_shell::ShellExt;
 use walkdir::WalkDir;
 
 mod approved_programs;
+mod capture;
+mod connection;
 mod path_guard;
 use approved_programs::ensure_approved;
 mod proxy;
-use proxy::{kill_emulator_only, start_proxy, stop_proxy, ProxyManager};
+use proxy::{kill_emulator_only, renew_match_login, start_proxy, start_relayed_match, stop_proxy, ProxyManager};
 mod palette;
+mod relay;
 mod replay;
 use replay::{
     delete_replay_file, list_replay_files, replay_appliance_status, replay_request_session,
@@ -713,12 +716,38 @@ pub fn run() {
         .manage(AudioState::default())
         .manage(ProxyManager::new())
         .manage(ApplianceState::new())
+        .manage(capture::CaptureState::default())
+        .manage(relay::RelayTest::default())
+        .manage(relay::pings::PingRelay::default())
+        .manage(relay::game::MatchRelay::default())
+        .manage(connection::ConnectionWatch::default())
+        .on_window_event(|window, event| {
+            // Otherwise the app would keep running with only the stream window open.
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                if let Some(stream) = window.app_handle().get_webview_window("stream") {
+                    let _ = stream.close();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             play_sound,
             stop_sound,
             start_training_mode,
             launch_emulator,
+            connection::watch_connection,
+            connection::stop_watching_connection,
+            relay::pings::open_ping_relay,
+            relay::pings::renew_ping_login,
+            relay::pings::close_ping_relay,
+            relay::pings::allow_ping_peers,
+            relay::pings::measure_relay_ping,
+            relay::start_relay_test,
+            relay::stop_relay_test,
+            relay::game::open_match_relay,
+            relay::game::close_match_relay,
             start_proxy,
+            start_relayed_match,
+            renew_match_login,
             stop_proxy,
             kill_mock_emulators,
             kill_emulator_only,
@@ -735,7 +764,12 @@ pub fn run() {
             watch_replay,
             resolve_replay_data_dir,
             delete_replay_file,
-            save_replay_file
+            save_replay_file,
+            capture::start_capture,
+            capture::stop_capture,
+            capture::capture_status,
+            capture::next_capture_frame,
+            capture::next_capture_audio
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

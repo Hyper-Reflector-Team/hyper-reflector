@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ModerationOverview } from "../components/moderation/ModerationOverview";
 import { GameStats } from "../components/players/GameStats";
 import { PLAYERS_PAGE_WIDTH } from "../components/players/pageWidth";
 import { PlayerProfile } from "../components/players/PlayerProfile";
@@ -8,11 +9,14 @@ import { Replays } from "../components/players/Replays";
 import type { V2User } from "../types";
 import { Heading, Row, Stack, Tabs } from "../ui";
 
-export type PlayersView = "rankings" | "replays" | "me" | "stats";
+export type PlayersView = "rankings" | "replays" | "me" | "stats" | "moderation";
 
 type PlayersPageProps = {
   currentUser: V2User;
+  onlineUsers: V2User[];
   view: PlayersView;
+  /** Owners and moderators get one more view. */
+  isStaff: boolean;
   /** Someone else's profile, shown over the view until onBack. */
   profileUid: string | null;
   onChangeView: (view: PlayersView) => void;
@@ -22,10 +26,11 @@ type PlayersPageProps = {
 };
 
 export function PlayersPage({
-  currentUser, view, profileUid, onChangeView, onOpenProfile, onBack, onUserUpdated,
+  currentUser, onlineUsers, view, isStaff, profileUid, onChangeView, onOpenProfile, onBack, onUserUpdated,
 }: PlayersPageProps) {
   const { t } = useTranslation();
-  const shown = profileUid ? null : view;
+  const allowedView = view === "moderation" && !isStaff ? "rankings" : view;
+  const shown = profileUid ? null : allowedView;
   const [hasOpenedReplays, setHasOpenedReplays] = useState(false);
   if (shown === "replays" && !hasOpenedReplays) setHasOpenedReplays(true);
   const shownUid = profileUid ?? (view === "me" ? currentUser.uid : null);
@@ -46,6 +51,7 @@ export function PlayersPage({
             { id: "replays", label: t("replays.title") },
             { id: "me", label: t("playersPage.myProfile") },
             { id: "stats", label: t("playersPage.gameStats") },
+            ...(isStaff ? [{ id: "moderation" as const, label: t("moderation.title") }] : []),
           ]}
         />
       </Row>
@@ -57,12 +63,14 @@ export function PlayersPage({
         <div style={{ height: "100%", display: shown === "replays" ? "block" : "none" }}>
           {hasOpenedReplays && <Replays onOpenProfile={onOpenProfile} />}
         </div>
+        {shown === "moderation" && <ModerationOverview onOpenProfile={onOpenProfile} />}
         {shown === "stats" && <GameStats currentUser={currentUser} />}
         {shownUid && (
           <PlayerProfile
             key={shownUid}
             profileUid={shownUid}
             currentUser={currentUser}
+            online={onlineUsers.find(({ uid }) => uid === shownUid)}
             onBack={profileUid ? onBack : undefined}
             onUserUpdated={onUserUpdated}
             onNavigateToProfile={onOpenProfile}

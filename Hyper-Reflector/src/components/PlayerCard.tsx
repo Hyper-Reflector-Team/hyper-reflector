@@ -3,11 +3,13 @@ import { useTranslation } from "react-i18next";
 import type { UserTitleData } from "../types";
 import { Avatar, Button, Row, Text } from "../ui";
 import { CountryFlag } from "./CountryFlag";
+import { PlayerTag } from "./PlayerTag";
 import { UserTitle } from "./UserTitle";
 
 export type PlayerSummary = {
   uid?: string;
   userName?: string;
+  tag?: string;
   accountElo?: number;
   countryCode?: string;
   userTitle?: UserTitleData;
@@ -35,6 +37,7 @@ export function PlayerCard({ user, rank, statLine, onView }: PlayerCardProps) {
       <div style={{ flex: 1, minWidth: 0 }}>
         <Row wrap gap="sm">
           <Text truncate bold>{user.userName || t("profilesPage.unknownPlayer")}</Text>
+          <PlayerTag tag={user.tag} />
           <CountryFlag code={user.countryCode} />
           <UserTitle title={user.userTitle} />
         </Row>

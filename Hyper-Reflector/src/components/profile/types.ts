@@ -41,6 +41,7 @@ export type PlayerMatch = {
 export type ProfileData = {
   uid?: string;
   userName?: string;
+  tag?: string;
   accountElo?: number;
   countryCode?: string;
   userTitle?: UserTitleData;
@@ -51,6 +52,12 @@ export type ProfileData = {
   gravEmail?: string;
   createdAt?: number;
   assignedFlairs?: UserTitleData[];
+  isModerator?: boolean;
+  /** Only there when an owner is looking. */
+  isPriority?: boolean;
+  isOwner?: boolean;
+  /** Only there when an owner or moderator is looking. */
+  moderation?: { canModerate: boolean };
 };
 
 export type MatchGame = {

@@ -53,7 +53,6 @@ export function SignupPage({ onBack }: SignupPageProps) {
       sessionStorage.setItem('v2_pending_display_name', displayName)
       await createUserWithEmailAndPassword(auth, form.email.trim(), form.pass)
       await api.createAccount(auth, displayName, form.email.trim())
-      await api.addLoggedInUser(auth)
       sessionStorage.removeItem('v2_pending_display_name')
       // onAuthStateChanged in AppV2 will fire again once the backend has the user
     } catch (err) {

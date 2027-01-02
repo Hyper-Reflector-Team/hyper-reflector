@@ -16,8 +16,8 @@ export function useCodeMatch(send: (payload: unknown) => boolean) {
     setState(send(payload) ? { status: 'pending' } : { status: 'idle', error: 'offline' })
   }, [send])
 
-  const createCode = useCallback((gameName: string) => request({ type: 'code-create', gameName }), [request])
-  const joinCode = useCallback((code: string) => request({ type: 'code-join', code }), [request])
+  const createCode = useCallback((gameName: string, direct = false) => request({ type: 'code-create', gameName, direct }), [request])
+  const joinCode = useCallback((code: string, direct = false) => request({ type: 'code-join', code, direct }), [request])
   const cancelCode = useCallback(() => {
     send({ type: 'code-cancel' })
     setState(IDLE)

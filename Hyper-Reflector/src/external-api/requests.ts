@@ -12,90 +12,12 @@ const UPLOAD_RETRY_MS = 2_000
 const UPLOAD_TIMEOUT_MS = 10_000
 const MOCK_START_TIMEOUT_MS = 5_000
 
-// await fetch(`${API_URL}/logged-in`, {
-//     method: "POST",
-//     headers: { "Content-Type": "application/json" },
-//     body: JSON.stringify({
-//         idToken: await auth.currentUser?.getIdToken(),
-//         userEmail: auth.currentUser?.email,
-//     }),
-// });
-
 function checkCurrentAuthState(auth) {
     if (auth.currentUser != null) {
         return true // user is logged in successfully
     }
     console.log('--- access denied ---')
     return false
-}
-
-async function addLoggedInUser(auth) {
-    if (checkCurrentAuthState(auth)) {
-        const idToken = await auth.currentUser.getIdToken().then((res) => res)
-        try {
-            console.log('user attempting login test')
-            fetch(`${API_URL}/logged-in`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    idToken: idToken || 'not real',
-                    userEmail: auth.currentUser.email,
-                }),
-            })
-        } catch (error) {
-            console.log(error)
-            console.error(error.message)
-        }
-    }
-}
-
-async function getLoggedInUser(userEmail: string) {
-    try {
-        const response = await fetch(`${API_URL}/get-logged-in`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-                userEmail: userEmail,
-            }),
-        })
-
-        if (!response.ok) {
-            return false
-        }
-
-        const data = await response.json()
-        return data
-    } catch (error) {
-        console.log(error)
-        console.error(error.message)
-    }
-}
-
-async function removeLoggedInUser(auth) {
-    if (checkCurrentAuthState(auth)) {
-        console.log('test')
-        const idToken = await auth.currentUser.getIdToken().then((res) => res)
-        console.log(idToken)
-        try {
-            fetch(`${API_URL}/log-out`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    idToken: idToken || 'not real',
-                    userEmail: auth.currentUser.email,
-                }),
-            }).catch((err) => console.log('error removing user from service.', err))
-        } catch (error) {
-            console.log(error)
-            console.error(error.message)
-        }
-    }
 }
 
 async function updateUserData(auth, userData) {
@@ -208,18 +130,8 @@ async function autoLogin(refreshToken: string) {
             }),
         }
     )
-    const decodeJwt = (token: string) => {
-        const payload = token.split('.')[1] // Extract payload
-        return JSON.parse(atob(payload)) // Decode and parse
-    }
     const data = await response.json()
     if (data.id_token) {
-        // console.log('Auto-login successful:', data)
-        const userInfo = await decodeJwt(data.id_token)
-        const loginObject = await getLoggedInUser(userInfo.email).catch((err) =>
-            console.log('error checkig if user was loggin in', err)
-        )
-        // console.log(loginObject)
         return data
     }
 }
@@ -698,9 +610,6 @@ async function getLeaderboard(
 }
 
 export default {
-    addLoggedInUser,
-    getLoggedInUser,
-    removeLoggedInUser,
     autoLogin,
     getCustomToken,
     //profile

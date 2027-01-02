@@ -1,3 +1,5 @@
+import type { ConnectionQuality } from './pings/connectionQuality'
+
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error'
 
 export type UserTitleData = {
@@ -7,13 +9,17 @@ export type UserTitleData = {
   title: string
 }
 
+type Ping = { id: string; ping: number | string; source?: 'measured' | 'estimated'; estimate?: number | string }
+
 export type V2User = {
   uid: string
   userName: string
+  /** Tells players with the same name apart. It never changes. */
+  tag?: string
   accountElo: number
   countryCode: string
   userTitle?: UserTitleData
-  lastKnownPings: Array<{ id: string; ping: number | string; isUnstable?: boolean; networkType?: string; source?: 'measured' | 'estimated' }>
+  lastKnownPings: Ping[]
   knownAliases: string[]
   userProfilePic: string
   gravEmail: string
@@ -21,6 +27,10 @@ export type V2User = {
   isRankQueued: boolean
   isAfk?: boolean
   currentMatchId?: string
+  isModerator?: boolean
+  connectionQuality?: ConnectionQuality
+  /** Where their app can be measured through Cloudflare. */
+  pingRelay?: string
   winStreak?: number
   longestWinStreak?: number
   createdAt?: number
@@ -33,10 +43,11 @@ export type V2Message = {
   timeStamp: number
   userName?: string
   senderUid?: string
+  senderTag?: string
   // Challenge-specific
   challengeChallengerId?: string
   challengeOpponentId?: string
-  challengeStatus?: 'accepted' | 'declined'
+  challengeStatus?: 'accepted' | 'declined' | 'expired'
   challengeResponder?: string
   challengeGameName?: string   // ROM key, e.g. 'sfiii3nr1'
 }

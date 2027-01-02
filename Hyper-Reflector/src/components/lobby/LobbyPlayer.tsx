@@ -1,10 +1,15 @@
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Flame, User, Volume2, VolumeX } from 'lucide-react'
+import type { ModerationTools } from '../../moderation/types'
 import { useSettingsStore } from '../../state/store'
 import type { V2User } from '../../types'
 import { Avatar, Button, IconButton, Row, StatusDot, Text } from '../../ui'
+import { AdapterIcon, UnstableMark } from '../ConnectionMarks'
 import { CountryFlag } from '../CountryFlag'
+import { ModBadge } from '../moderation/ModBadge'
+import { ModerateButton } from '../moderation/ModerateButton'
+import { PlayerTag } from '../PlayerTag'
 import { UserTitle } from '../UserTitle'
 import { resolvePing } from './ping'
 import { PingBars } from './PingBars'
@@ -39,17 +44,22 @@ function streakStyle(streak: number): React.CSSProperties {
 type LobbyPlayerProps = {
   user: V2User
   currentUser?: V2User | null
+  /** For when someone else here has the same name. */
+  showTag?: boolean
   showStreak?: boolean
   challengeDisabled?: boolean
+  matchesOffReason?: string
   measuring?: boolean
   unreachable?: boolean
   onViewProfile?: (uid: string) => void
   onChallenge?: (uid: string) => void
   onMeasurePing?: (uid: string) => void
+  moderation?: ModerationTools
 }
 
 export function LobbyPlayer({
-  user, currentUser, showStreak, challengeDisabled, measuring, unreachable, onViewProfile, onChallenge, onMeasurePing,
+  user, currentUser, showTag, showStreak, challengeDisabled, matchesOffReason, measuring, unreachable, onViewProfile, onChallenge, onMeasurePing,
+  moderation,
 }: LobbyPlayerProps) {
   const { t } = useTranslation()
   const isMuted = useSettingsStore((s) => s.isUserMuted(user.uid))
@@ -64,7 +74,7 @@ export function LobbyPlayer({
     ? t('playerList.unmuteToChallenge')
     : challengeDisabled
       ? t('playerList.cannotChallenge')
-      : undefined
+      : matchesOffReason
 
   return (
     <Card style={{ opacity: muted ? 0.6 : 1, ...streakStyle(streak) }}>
@@ -72,7 +82,9 @@ export function LobbyPlayer({
         <Avatar name={user.userName} src={user.userProfilePic} size={26} />
         <CountryFlag code={user.countryCode} />
         <Text truncate title={user.userName} tone={isSelf ? 'nameSelf' : 'text'}>{user.userName}</Text>
+        {showTag && <PlayerTag tag={user.tag} />}
         {isSelf && <Text size="xs" tone="muted">{t('playerList.you')}</Text>}
+        <AdapterIcon quality={user.connectionQuality} />
         <div style={{ flex: 1 }} />
         {!isSelf && (
           <Button
@@ -111,6 +123,7 @@ export function LobbyPlayer({
               <Text size="xs" tone="warn">{t('playerList.searching')}</Text>
             </Row>
           )}
+          <UnstableMark quality={user.connectionQuality} />
           <Text size="xs" tone="muted" title={t('playerList.elo', { elo: user.accountElo })}>{user.accountElo}</Text>
           {streak > 0 && (
             <Row gap="xs" title={t('playerList.streakCount', { count: streak })}>
@@ -118,10 +131,12 @@ export function LobbyPlayer({
               <Text size="xs" bold>{streak}</Text>
             </Row>
           )}
+          <ModBadge show={user.isModerator} />
           <UserTitle title={user.userTitle} />
         </Row>
         {!isSelf && (
           <Row gap="none">
+            <ModerateButton user={user} currentUserUid={currentUser?.uid} moderation={moderation} />
             {onViewProfile && (
               <IconButton
                 type="button"

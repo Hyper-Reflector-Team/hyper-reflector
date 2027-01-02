@@ -7,7 +7,7 @@ export function CodeMatchPage({ codeMatch, isInMatch }: { codeMatch: CodeMatch; 
   const { t } = useTranslation()
   return (
     <FormCard title={t('codeMatch.title')} subtitle={t('codeMatch.accountSubtitle')}>
-      <CodeMatchPanel codeMatch={codeMatch} isInMatch={isInMatch} />
+      <CodeMatchPanel codeMatch={codeMatch} isInMatch={isInMatch} canChooseDirect />
     </FormCard>
   )
 }

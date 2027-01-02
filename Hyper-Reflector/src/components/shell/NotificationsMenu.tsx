@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Bell, BellOff } from 'lucide-react'
-import type { V2Message } from '../../types'
+import type { V2Message, V2User } from '../../types'
 import { Badge, Button, Divider, IconButton, PanelHeader, Popover, Row, Stack, Text } from '../../ui'
 import { formatTime } from '../../utils/formatTime'
+import { OpponentConnection } from '../lobby/OpponentConnection'
 import { ChallengeReply } from './ChallengeReply'
 import { MenuButton } from './MenuButton'
 
@@ -32,6 +33,8 @@ const BellButton = styled(MenuButton)`
 
 type NotificationsMenuProps = {
   notifications: V2Message[]
+  users: V2User[]
+  currentUser: V2User
   muted: boolean
   isAfk: boolean
   onAccept: (id: string) => void
@@ -41,7 +44,7 @@ type NotificationsMenuProps = {
 }
 
 export function NotificationsMenu({
-  notifications, muted, isAfk, onAccept, onDecline, onToggleMute, onToggleAfk,
+  notifications, users, currentUser, muted, isAfk, onAccept, onDecline, onToggleMute, onToggleAfk,
 }: NotificationsMenuProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -120,21 +123,22 @@ export function NotificationsMenu({
                 {msg.challengeStatus ? (
                   <Row>
                     <Badge tone={msg.challengeStatus === 'accepted' ? 'good' : 'bad'}>
-                      {msg.challengeStatus === 'accepted'
-                        ? t('notificationsPanel.accepted')
-                        : t('notificationsPanel.declined')}
+                      {t(`notificationsPanel.${msg.challengeStatus}`)}
                       {msg.challengeResponder
                         ? ` ${t('notificationsPanel.respondedBy', { name: msg.challengeResponder })}`
                         : ''}
                     </Badge>
                   </Row>
                 ) : (
+                  <>
+                  <OpponentConnection opponent={users.find((u) => u.uid === msg.challengeChallengerId)} viewer={currentUser} />
                   <ChallengeReply
                     acceptLabel={t('notificationsPanel.accept')}
                     declineLabel={t('notificationsPanel.decline')}
                     onAccept={() => onAccept(msg.id)}
                     onDecline={() => onDecline(msg.id)}
                   />
+                  </>
                 )}
               </Stack>
             ))}

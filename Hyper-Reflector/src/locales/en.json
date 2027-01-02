@@ -106,11 +106,29 @@
     "formatLocked": "Results are in, so this can no longer change.",
     "formatRemakesBracket": "This makes the bracket again from the seeds."
   },
+  "notices": {
+    "tryNow": "Try now",
+    "server": "Can't reach the Hyper Reflector server. Trying again… The Lab and tournaments saved on this PC still work.",
+    "internet": "This PC isn't connected to the internet. The Lab and tournaments saved on this PC still work.",
+    "limited": "Too many connections or messages from your network. Trying again in about a minute.",
+    "login": "The server couldn't verify your login. Try signing out and back in.",
+    "relay-unavailable": "Matches can't start right now because Cloudflare is down. Codes still work if you both connect directly.",
+    "relay-limit": "Matches can't start because this month's Cloudflare data is used up. Codes still work if you both connect directly.",
+    "blocked": "Your PC can't reach Cloudflare, so matches can't start. A firewall or VPN may be blocking it. Codes still work if you both connect directly."
+  },
   "appV2": {
+    "networkLimited": "Too many connections or messages from your network. Trying again in about a minute.",
+    "tooManyLobbies": "Too many new lobbies from your network. Wait 10 minutes and try again.",
     "appName": "Hyper Reflector",
     "loading": "Loading...",
     "reconnecting": "Disconnected — reconnecting…",
-    "disconnected": "Disconnected from server"
+    "disconnected": "Disconnected from server",
+    "challengeUnanswered": "{{name}} didn't answer your challenge.",
+    "challengeLeft": "{{name}} left before answering your challenge.",
+    "relayFailed": "The match could not start, because you could not reach your opponent through Cloudflare. Please try again.",
+    "opponentFailed": "The match could not start, because your opponent could not connect.",
+    "relayEnding": "The data limit has been reached, so this match will end in a few minutes.",
+    "relayLost": "The connection through Cloudflare was lost."
   },
   "labPage": {
     "noEmulatorPath": "No emulator path configured. Browse for the emulator below.",
@@ -243,7 +261,7 @@
     "winsStatLine": "Wins {{wins}} · Games {{games}}",
     "loadMore": "Load more",
     "endOfList": "End of list",
-    "searchPlaceholder": "Search by player name…",
+    "searchPlaceholder": "Search by name or #tag…",
     "resultCount_one": "{{count}} result",
     "resultCount_other": "{{count}} results",
     "clear": "Clear",
@@ -297,7 +315,13 @@
     "default": "Default",
     "preview": "Preview",
     "stop": "Stop",
-    "browse": "Browse"
+    "browse": "Browse",
+    "streaming": "Streaming",
+    "streamMatches": "Stream my matches",
+    "streamMatchesHint": "Lets others watch your matches live from the lobby. Uses about 1 Mbps of upload, only while someone is watching. The emulator has to be in a window or borderless full screen.",
+    "allowOpponentStream": "Let opponents stream our matches",
+    "allowOpponentStreamHint": "A match is only streamed when both players agree",
+    "allowOpponentStreamImplied": "Always on while you stream your own matches"
   },
   "homePage": {
     "noWinsRecorded": "No wins recorded yet.",
@@ -394,9 +418,9 @@
     "inappropriateName": "Please choose a different name."
   },
   "playerList": {
-    "estimating": "Estimating…",
-    "cannotReach": "Can't reach — retries periodically",
-    "unstable": "Unstable",
+    "tagHint": "This number stays the same when a player changes their name.",
+    "estimating": "Measuring…",
+    "cannotReach": "No answer, tries again later",
     "noPingData": "No ping data",
     "lessThanOneMs": "< 1 ms",
     "pingMs": "{{ms}} ms",
@@ -420,7 +444,8 @@
     "playersCount": "Players ({{count}})",
     "noPlayersInLobby": "No players in lobby",
     "inMatchCount": "In Match ({{count}})",
-    "afkCount": "AFK ({{count}})"
+    "afkCount": "AFK ({{count}})",
+    "estimate": "Estimate"
   },
   "chatPanel": {
     "send": "Send",
@@ -432,7 +457,8 @@
     "showPassword": "Show password",
     "noMessages": "No messages yet. Say hello!",
     "typeMessage": "Type a message...",
-    "charsRemaining": "{{count}} remaining"
+    "charsRemaining": "{{count}} remaining",
+    "expired": "Expired"
   },
   "header": {
     "lobbies": "Lobbies",
@@ -463,6 +489,7 @@
     "unknownUser": "Unknown",
     "accepted": "Accepted",
     "declined": "Declined",
+    "expired": "Expired",
     "respondedBy": "by {{name}}",
     "accept": "Accept",
     "decline": "Decline"
@@ -494,8 +521,15 @@
       "expired": "Your code expired. Create a new one.",
       "offline": "Could not reach the server.",
       "start-failed": "The match could not start.",
-      "unknown": "Something went wrong. Please try again."
-    }
+      "unknown": "Something went wrong. Please try again.",
+      "blocked": "Your network is blocked right now, because someone on it was banned.",
+      "relay-player-limit": "You've used up your data for today, so matches can't start until tomorrow. Codes still work if you both choose to connect directly.",
+      "relay-opponent-limit": "Your opponent can't play any more matches today. Codes still work if you both choose to connect directly.",
+      "relay-limit": "This month's data for matches is used up. Codes still work if you both choose to connect directly.",
+      "relay-unavailable": "Matches can't start right now, because Cloudflare can't be used. Please try again later."
+    },
+    "direct": "Connect directly",
+    "directNotice": "Matches go through Cloudflare, so nobody sees your IP address. They only connect directly if you both turn this on, or if your opponent has no account. Then you see each other's IP address."
   },
   "nav": {
     "menu": "Main menu",
@@ -524,6 +558,59 @@
     "none": "No replays yet.",
     "noneFound": "No replays found for \"{{term}}\"."
   },
+  "stream": {
+    "testTitle": "Streaming Test",
+    "testHint": "Press Start, then start a match. The emulator is picked up by itself when it opens, with its own sound only. The video goes through a real connection back to this PC, so nothing leaves your computer. Full screen has to be borderless.",
+    "quality": "Quality",
+    "qualityOption": "{{height}}p · {{mbps}} Mbps",
+    "start": "Start",
+    "stop": "Stop",
+    "failed": "Could not start the stream: {{reason}}",
+    "waiting": "Waiting for the emulator to open…",
+    "fps": "Frames per second",
+    "size": "Picture size",
+    "upload": "Upload",
+    "fullScreenPaused": "Paused while the emulator is in full screen. Switch to a window, or turn on \"Windowed Fullscreen\" in the emulator's Video menu.",
+    "sound": "Sound",
+    "soundOn": "Playing",
+    "soundOff": "Silent",
+    "encodeTime": "Encoding per frame",
+    "limitedBy": "Held back by {{reason}}",
+    "mute": "Mute",
+    "volume": "Volume",
+    "unmute": "Unmute",
+    "fullscreen": "Full screen",
+    "live": "Live",
+    "mockTitle": "Mock match",
+    "chat": "Spectator chat",
+    "hideChat": "Hide chat",
+    "showChat": "Show chat",
+    "chatEmpty": "Say hi to the other spectators. The players can't see this.",
+    "chatTooFast": "You're sending messages too fast. Wait a few seconds.",
+    "watchLive": "Watch live",
+    "watchingCount": "{{count}} watching",
+    "matchTitle": "{{p1}} vs {{p2}}",
+    "starting": "Making your match available to watch…",
+    "byOpponent": "Streamed by your opponent.",
+    "ownStopped": "You stopped streaming this match.",
+    "ownNotAllowed": "Not streaming: your opponent hasn't allowed it.",
+    "ownFailed": "Streaming stopped because of a problem. Your match isn't affected.",
+    "stopOwn": "Stop streaming",
+    "startAgain": "Stream again",
+    "tryAgain": "Try again",
+    "connecting": "Connecting to the stream…",
+    "reconnecting": "The stream paused. Reconnecting…",
+    "ended": "The stream has ended.",
+    "refusedFull": "This stream is full. Try again in a moment.",
+    "refusedBusy": "Too many matches are being streamed right now. Try again in a moment.",
+    "refusedLimit": "Live streams have reached their data limit for now. Try again later.",
+    "refusedReplaced": "Your spot went to a priority user. Try again in a moment.",
+    "refusedNetworkFull": "Too many people on your network are watching streams. Try again when one of them stops.",
+    "refusedPrivate": "This match is in a private lobby.",
+    "refusedTooMany": "Too many tries. Wait a minute and try again.",
+    "refusedNoConnection": "Couldn't connect to the stream. Your network may be blocking it.",
+    "refusedUnavailable": "Live streams aren't available right now."
+  },
   "playersPage": {
     "rankings": "Rankings",
     "myProfile": "My profile",
@@ -534,5 +621,84 @@
     "region": "Region",
     "searching": "Searching…",
     "statsFor": "{{game}} stats"
+  },
+  "moderation": {
+    "title": "Moderation",
+    "open": "Mute or ban",
+    "openFor": "Mute or ban {{name}}",
+    "dialogTitle": "Moderate {{name}}",
+    "close": "Close",
+    "badge": "Mod",
+    "badgeHint": "Moderator",
+    "mute": "Mute",
+    "ban": "Ban",
+    "unmute": "Unmute",
+    "unban": "Unban",
+    "muteState": "Muted",
+    "banState": "Banned",
+    "muteHint": "Can't chat in any lobby or stream, but can still play and watch.",
+    "banHint": "Disconnected right away and can't use Hyper Reflector. Their network is blocked for up to 24 hours too.",
+    "lengthLabel": "For",
+    "reason": "Reason",
+    "reasonOptional": "Reason (optional)",
+    "reasonGiven": "Reason: {{reason}}",
+    "by": "By {{name}}",
+    "until": "Until {{date}}.",
+    "untilLifted": "Until a moderator lifts it.",
+    "length": {
+      "minutes": "{{count}} minutes",
+      "hours_one": "{{count}} hour",
+      "hours_other": "{{count}} hours",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days",
+      "forever": "Until lifted"
+    },
+    "moderator": "Moderator",
+    "moderatorHint": "Can mute and ban players and delete chat messages. Only owners can change this.",
+    "priority": "Priority viewer",
+    "priorityHint": "Can always watch streams, even when they're full. Only owners can see this.",
+    "ownerLocked": "Owners always have this.",
+    "youAreMuted": "You're muted.",
+    "deleteMessage": "Delete for everyone",
+    "banned": "You're banned",
+    "networkBlocked": "Your network is blocked",
+    "networkBlockedHint": "Someone on your network was banned, so new sign-ins from it are blocked for a while.",
+    "tryAgain": "Try again",
+    "current": "Muted or banned now",
+    "nobody": "Nobody is muted or banned.",
+    "logTitle": "Log",
+    "logEmpty": "Nothing has happened yet.",
+    "loadMore": "Load more",
+    "log": {
+      "mute": "{{by}} muted {{target}}",
+      "unmute": "{{by}} unmuted {{target}}",
+      "ban": "{{by}} banned {{target}}",
+      "unban": "{{by}} unbanned {{target}}",
+      "add-moderator": "{{by}} made {{target}} a moderator",
+      "remove-moderator": "{{by}} removed {{target}} as moderator",
+      "delete-message": "{{by}} deleted a message from {{target}}"
+    },
+    "errors": {
+      "not-allowed": "You can't do that to this player.",
+      "account-not-found": "This account no longer exists.",
+      "reason-required": "Enter a reason.",
+      "player-banned": "Unban this player first.",
+      "other": "That did not work. Please try again."
+    }
+  },
+  "pingCheck": {
+    "title": "Ping check",
+    "hint": "Real pings next to what the server guessed beforehand. They should be close.",
+    "empty": "Nothing to compare yet. Stay in a lobby with other players for a moment.",
+    "result": "{{measured}} ms measured, {{estimated}} ms guessed"
+  },
+  "connection": {
+    "wifi": "On Wi-Fi",
+    "wired": "Wired connection",
+    "unstable": "Unstable",
+    "loss": "Loses {{percent}}% of packets",
+    "spikes": "Frequent lag spikes",
+    "jitter": "Ping jumps around by {{ms}} ms",
+    "estimatedPing": "about {{ms}} ms"
   }
 }

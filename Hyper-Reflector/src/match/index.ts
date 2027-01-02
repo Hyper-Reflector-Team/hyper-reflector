@@ -5,6 +5,7 @@ import { useSettingsStore, useUserStore } from '../state/store'
 import { ensureDefaultEmulatorPath, resolveMatchLuaPath } from '../utils/pathSettings'
 import { DEFAULT_GAME_ROM, GAMES } from '../games'
 import type { MatchRecording } from './matchStart'
+import type { RelayPorts } from './relayTest'
 
 type ProxyMatchArgs = {
     player: { uid: string; name: string }
@@ -16,6 +17,8 @@ type ProxyMatchArgs = {
     serverPort?: number
     gameName?: string | null
     replay?: MatchRecording
+    /** Where the opponent is at Cloudflare. Without it, both connect directly and see each other's address. */
+    relayPeer?: string
 }
 
 type MockMatchArgs = {
@@ -25,6 +28,8 @@ type MockMatchArgs = {
     playerSlot: 0 | 1
     playerName?: string
     replay?: MatchRecording
+    /** Plays through Cloudflare instead of letting the two emulators reach each other. */
+    relayPorts?: RelayPorts
 }
 
 type ReplayApplianceInfo = {
@@ -79,6 +84,7 @@ export async function startProxyMatch({
     serverPort,
     gameName,
     replay,
+    relayPeer,
 }: ProxyMatchArgs): Promise<void> {
     labTestMatchActive = false
     if (!useSettingsStore.getState().emulatorPath?.trim()) await ensureDefaultEmulatorPath()
@@ -117,7 +123,8 @@ export async function startProxyMatch({
     }
 
     await invoke('stop_proxy').catch(() => {})
-    await invoke('start_proxy', {
+    await invoke(relayPeer ? 'start_relayed_match' : 'start_proxy', {
+        peer: relayPeer,
         args: {
             match_id: matchId,
             ticket,
@@ -145,6 +152,7 @@ export async function startMockMatch({
     gameName,
     playerSlot,
     replay: recording,
+    relayPorts = [7001, 7000],
 }: MockMatchArgs): Promise<void> {
     labTestMatchActive = false
     if (!useSettingsStore.getState().emulatorPath?.trim()) await ensureDefaultEmulatorPath()
@@ -159,8 +167,9 @@ export async function startMockMatch({
     const romName = typeof gameName === 'string' && gameName.trim().length ? gameName.trim() : DEFAULT_GAME_ROM
     const delay = Number.parseInt(ggpoDelay || '0', 10) || 0
 
-    const primaryPorts = playerSlot === 0 ? { local: 7000, remote: 7001 } : { local: 7001, remote: 7000 }
-    const opponentPorts = playerSlot === 0 ? { local: 7001, remote: 7000 } : { local: 7000, remote: 7001 }
+    const ports = relayPorts.map((remote, index) => ({ local: 7000 + index, remote }))
+    const primaryPorts = ports[playerSlot]
+    const opponentPorts = ports[1 - playerSlot]
 
     const matchLuaPath = romName === DEFAULT_GAME_ROM
         ? ((await resolveMatchLuaPath(emulatorPath)) || trainingPath)

@@ -1,6 +1,8 @@
 import { keyframes } from '@emotion/react'
 import styled from '@emotion/styled'
 import { ownProps } from '../theme/ownProps'
+import { Row } from './layout'
+import { Panel } from './Panel'
 import { Text, type Tone } from './text'
 
 const spin = keyframes`
@@ -39,6 +41,23 @@ export const StatusDot = styled('span', ownProps('tone', 'pulsing'))<{ tone: Ton
   background: ${({ theme, tone }) => theme.colors[tone]};
   animation: ${({ pulsing }) => (pulsing ? pulse : 'none')} 1.5s ease-in-out infinite;
 `
+
+type NoticeProps = { tone: Tone; action?: React.ReactNode; children: React.ReactNode }
+
+/** A bar for something that affects the whole page. */
+export function Notice({ tone, action, children }: NoticeProps) {
+  return (
+    <Panel role="status" style={{ flexShrink: 0, padding: '6px 12px' }}>
+      <Row justify="space-between">
+        <Row style={{ minWidth: 0 }}>
+          <StatusDot tone={tone} />
+          <Text size="sm">{children}</Text>
+        </Row>
+        {action}
+      </Row>
+    </Panel>
+  )
+}
 
 export function ErrorText({ children }: { children?: React.ReactNode }) {
   if (!children) return null

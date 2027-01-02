@@ -49,6 +49,15 @@ type SettingsState = {
     setLabSelectedGame: (rom: string) => void
     labMusicMuted: boolean
     setLabMusicMuted: (muted: boolean) => void
+    /** From 0 to 1. */
+    streamVolume: number
+    setStreamVolume: (volume: number) => void
+    streamChatHidden: boolean
+    setStreamChatHidden: (hidden: boolean) => void
+    streamMatches: boolean
+    setStreamMatches: (on: boolean) => void
+    allowOpponentStream: boolean
+    setAllowOpponentStream: (on: boolean) => void
     appLanguage: string
     setAppLanguage: (code: string) => void
     mutedUsers: string[]
@@ -100,7 +109,7 @@ export type TMessage = {
     status?: 'sending' | 'sent' | 'failed'
     userName?: string
     senderUid?: string
-    challengeStatus?: 'accepted' | 'declined'
+    challengeStatus?: 'accepted' | 'declined' | 'expired'
     challengeResponder?: string
     challengeChallengerId?: string
     challengeOpponentId?: string
@@ -192,6 +201,14 @@ export const useSettingsStore = create<SettingsState>()(
             setLabSelectedGame: (rom) => set({ labSelectedGame: rom }),
             labMusicMuted: false,
             setLabMusicMuted: (muted) => set({ labMusicMuted: muted }),
+            streamVolume: 0.7,
+            setStreamVolume: (volume) => set({ streamVolume: volume }),
+            streamChatHidden: false,
+            setStreamChatHidden: (hidden) => set({ streamChatHidden: hidden }),
+            streamMatches: false,
+            setStreamMatches: (on) => set({ streamMatches: on }),
+            allowOpponentStream: false,
+            setAllowOpponentStream: (on) => set({ allowOpponentStream: on }),
             appLanguage: 'en',
             setAppLanguage: (code) => set({ appLanguage: code }),
             mutedUsers: [],
